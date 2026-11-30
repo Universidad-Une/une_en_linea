@@ -1,0 +1,145 @@
+---
+import { Check } from "@lucide/astro";
+import type { Pregunta } from "./_cuestionario";
+
+interface Props {
+  pregunta: Pregunta;
+}
+const { pregunta } = Astro.props;
+const {
+  id,
+  titulo,
+  tipo,
+  opciones = [],
+  opcional,
+  ayuda,
+  limite,
+  cuando,
+  mitad,
+  placeholder,
+} = pregunta;
+const esGrupo = tipo === "radio" || tipo === "multiple" || tipo === "escala";
+const esServicio = id.startsWith("H1_");
+const esCompetencia = id.startsWith("G1_");
+const descripcion = ayuda || tipo === "multiple" ? `${id}-ayuda` : undefined;
+const control =
+  "w-full min-h-11 rounded-lg border border-slate-400 bg-white px-3 py-2 text-base text-slate-800 font-sans focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azul-une";
+const etiqueta = "block text-sm leading-relaxed font-semibold text-slate-900";
+---
+
+<fieldset
+  data-pregunta={id}
+  class:list={["min-w-0", !mitad && "sm:col-span-2"]}
+  aria-describedby={esGrupo ? descripcion : undefined}
+  hidden={!!cuando}
+  disabled={!!cuando}
+>
+  {esGrupo ? (
+    <legend class={etiqueta}>
+      {titulo}
+      {opcional && <span class="font-normal text-slate-600"> (opcional)</span>}
+    </legend>
+  ) : (
+    <label for={id} class={etiqueta}>
+      {titulo}
+      {opcional && <span class="font-normal text-slate-600"> (opcional)</span>}
+    </label>
+  )}
+
+  {tipo === "multiple" && (
+    <div
+      id={descripcion}
+      class="mt-1 flex flex-wrap justify-between gap-x-4 text-xs leading-relaxed text-slate-600"
+    >
+      <span>
+        {limite
+          ? `Selecciona hasta ${limite} opciones.`
+          : "Selecciona todas las opciones que apliquen."}
+      </span>
+      <span data-contador aria-live="polite">
+        {limite ? `0 de ${limite} seleccionadas` : "0 seleccionadas"}
+      </span>
+    </div>
+  )}
+  {ayuda && (
+    <p id={descripcion} class="mt-1 text-xs leading-relaxed text-slate-600">
+      {ayuda}
+    </p>
+  )}
+
+  {esGrupo ? (
+    <div
+      class:list={[
+        "mt-2 grid gap-2",
+        esServicio && "grid-cols-2 sm:grid-cols-5",
+        esCompetencia && "grid-cols-5",
+        id === "I1" && "grid-cols-4 min-[380px]:grid-cols-6 sm:grid-cols-11",
+      ]}
+    >
+      {opciones.map((opcion, indice) => (
+        <label class="relative block min-w-0 cursor-pointer has-disabled:cursor-not-allowed">
+          <input
+            type={tipo === "multiple" ? "checkbox" : "radio"}
+            name={id}
+            value={indice}
+            aria-label={esCompetencia ? `${indice + 1}: ${opcion}` : undefined}
+            class="peer sr-only"
+          />
+          <span
+            class:list={[
+              "flex min-h-11 items-center gap-2 rounded-lg border border-slate-400 bg-white py-2 text-sm text-slate-800 font-sans peer-checked:border-azul-une peer-checked:bg-blue-50 peer-checked:text-azul-une peer-checked:font-semibold peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-azul-une peer-disabled:opacity-60",
+              tipo === "escala"
+                ? "h-full justify-center px-1 text-center"
+                : "px-3 peer-checked:pr-9",
+            ]}
+          >
+            {esCompetencia ? indice + 1 : opcion}
+          </span>
+          {tipo !== "escala" && (
+            <Check
+              size={16}
+              aria-hidden="true"
+              class="pointer-events-none absolute top-1/2 right-3 hidden -translate-y-1/2 bg-blue-50 text-azul-une peer-checked:block"
+            />
+          )}
+        </label>
+      ))}
+    </div>
+  ) : tipo === "select" ? (
+    <select
+      id={id}
+      name={id}
+      class:list={[control, "mt-2"]}
+      aria-describedby={descripcion}
+    >
+      <option value="" selected disabled={!opcional}>
+        {placeholder ?? "Selecciona una opción"}
+      </option>
+      {opciones.map((opcion, indice) => (
+        <option value={indice}>{opcion}</option>
+      ))}
+    </select>
+  ) : tipo === "abierta" ? (
+    <textarea
+      id={id}
+      name={id}
+      maxlength="1500"
+      rows="3"
+      class:list={[control, "mt-2 resize-y"]}
+      aria-describedby={descripcion}
+    ></textarea>
+  ) : (
+    <input
+      id={id}
+      name={id}
+      type={tipo === "numero" ? "number" : "text"}
+      min={id === "A5" ? 1 : id === "A3_anio" ? 1900 : undefined}
+      max={id === "A5" ? 120 : id === "A3_anio" ? 2026 : undefined}
+      step={tipo === "numero" ? 1 : undefined}
+      maxlength={tipo === "texto" ? 250 : undefined}
+      placeholder={placeholder}
+      aria-describedby={descripcion}
+      class:list={[control, "mt-2"]}
+    />
+  )}
+</fieldset>

@@ -45,5 +45,7 @@ export default defineConfig({
     },
   },
 
-  integrations: noIndexar ? [] : [sitemap()],
+  integrations: noIndexar ? [] : [sitemap({
+    filter: (url) => !/^\/encuestas(?:\/|$)/.test(new URL(url).pathname),
+  })],
 });

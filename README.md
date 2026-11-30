@@ -37,6 +37,13 @@ npm run db:init           # crea data/inscripciones.sqlite
 
 Para el sitio solo: `npm run dev` (http://localhost:4321).
 
+La encuesta de egresados se puede revisar en `/encuestas/`.
+La ruta se comparte por enlace directo y se excluye de la navegación y del sitemap.
+El prototipo recorre siete etapas con saltos según las respuestas y funciona sin API:
+el borrador solo permanece mientras está abierta la página. Las preguntas y los saltos
+se definen en `src/pages/encuestas/_cuestionario.ts`. Antes de publicarla con captura de
+datos, hay que confirmar el catálogo histórico y los enlaces oficiales de privacidad y egresados.
+
 Para probar el formulario de inscripción completo, en tres terminales:
 
 ```bash
