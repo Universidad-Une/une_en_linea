@@ -3,12 +3,13 @@ import { Image } from "astro:assets";
 import {
   ArrowLeft,
   ArrowRight,
+  Check,
   CircleCheck,
   Clock,
   GraduationCap,
   ShieldCheck,
 } from "@lucide/astro";
-import logoUne from "@logos/une-enlinea.png";
+import logoUne from "@logos/UNE_en_linea_blanco.webp";
 import "../../styles/global.css";
 import Pregunta from "./_pregunta.astro";
 import { etapas, pantallas } from "./_cuestionario";
@@ -16,60 +17,133 @@ import { etapas, pantallas } from "./_cuestionario";
 const botonPrincipal =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-azul-une px-4 py-2 text-sm font-bold text-white enabled:hover:bg-blue-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azul-une";
 const botonSecundario =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-400 bg-white px-4 py-2 text-sm font-semibold text-azul-une hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azul-une";
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-azul-une hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azul-une";
+const columnaEncuesta =
+  "mx-auto w-full max-w-[calc(800px+var(--margen-encuesta)*2)] px-[var(--margen-encuesta)]";
 ---
 
 <!doctype html>
 <html lang="es-MX">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
     <meta name="robots" content="noindex, nofollow" />
-    <meta name="theme-color" content="#f8fafc" />
+    <meta name="theme-color" content="#001a71" />
     <link rel="icon" href="/favicon.ico" />
     <title>Encuesta de egresados 2026 | UNE en Línea</title>
   </head>
-  <body class="grid min-h-dvh place-items-center bg-slate-50 px-3 py-4 font-sans text-slate-700 sm:py-8">
-    <main class="w-full max-w-3xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm font-sans">
-      <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-2 sm:px-6">
+  <body class="min-h-dvh bg-white font-sans text-slate-700 min-[70rem]:[--ancho-panel:clamp(300px,25vw,360px)]">
+    <aside
+      aria-label="Encuesta de egresados UNE en Línea"
+      class="fixed inset-y-0 left-0 hidden w-[var(--ancho-panel)] flex-col overflow-y-auto bg-azul-une px-8 py-9 text-white min-[70rem]:flex"
+    >
+      <div class="shrink-0">
         <Image
           src={logoUne}
           alt="UNE en Línea"
           width={120}
-          class="h-14 w-auto sm:h-16"
+          class="-ml-3 h-20 w-auto"
         />
-        <div class="text-right text-xs">
-          <p class="font-bold text-azul-une">Encuesta 2026</p>
-          <p class="mt-1">Comunidad de egresados</p>
-        </div>
-      </header>
-
-      <div class="p-3">
+        <p class="mt-6 max-w-60 text-2xl leading-snug font-bold">
+          Tu experiencia, nuestro futuro.
+        </p>
+        <p class="mt-3 text-sm text-blue-100">Encuesta de empleabilidad 2026</p>
         <ol
           role="list"
           aria-label="Etapas de la encuesta"
-          class="mb-4 flex flex-wrap gap-2 text-xs sm:text-sm"
+          class="mt-5 space-y-1.5 text-sm"
         >
           {["Bienvenida", ...etapas].map((paso, indice) => (
             <li
               data-etapa={indice}
               aria-current={indice === 0 ? "step" : undefined}
-              class="relative rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-600 aria-[current=step]:border-azul-une aria-[current=step]:bg-blue-50 aria-[current=step]:font-semibold aria-[current=step]:text-azul-une"
+              class="group flex items-center gap-2.5 rounded-lg border border-transparent px-2.5 py-2 text-blue-100 aria-[current=step]:border-white/40 aria-[current=step]:bg-white/15 aria-[current=step]:font-bold aria-[current=step]:text-white"
             >
-              {paso}
-              {indice > 0 && (
-                <span aria-hidden="true" class="absolute inset-x-0 -bottom-1 h-0.5 overflow-hidden rounded-full bg-slate-200">
-                  <span data-relleno-etapa class="block h-full origin-left rounded-full bg-azul-une motion-safe:transition-transform motion-safe:duration-400 motion-safe:ease-out" style="transform: scaleX(0)"></span>
+              <span
+                aria-hidden="true"
+                class="grid size-6 shrink-0 place-items-center rounded-full bg-white/15 text-xs group-aria-[current=step]:bg-white group-aria-[current=step]:text-azul-une"
+              >
+                <span class="group-data-[completada]:hidden">
+                  {indice === 0 ? "·" : indice}
                 </span>
-              )}
+                <Check size={14} class="hidden group-data-[completada]:block" />
+              </span>
+              <span>
+                {paso}
+                <span class="sr-only hidden group-data-[completada]:inline">
+                  , completada
+                </span>
+              </span>
             </li>
           ))}
         </ol>
+      </div>
+      <div class="mt-auto shrink-0 pt-8 text-xs leading-relaxed text-blue-100">
+        <p class="flex items-center gap-2">
+          <ShieldCheck size={16} aria-hidden="true" /> Tus respuestas no se
+          envían
+        </p>
+        <p class="mt-2">Comunidad de egresados UNE</p>
+      </div>
+    </aside>
 
+    <main class="encuesta-contenido min-h-dvh [--margen-encuesta:20px] sm:[--margen-encuesta:24px] min-[70rem]:ml-[var(--ancho-panel)] min-[70rem]:[--margen-encuesta:40px] xl:[--margen-encuesta:48px]">
+      <header class="encuesta-cabecera sticky top-0 z-20 bg-azul-une pb-4 text-white min-[70rem]:static min-[70rem]:bg-white min-[70rem]:pt-10 min-[70rem]:pb-0 min-[70rem]:text-azul-une xl:pt-12">
+        <div class={columnaEncuesta}>
+          <div class="mb-2 flex items-center justify-between gap-3 min-[70rem]:hidden">
+            <Image
+              src={logoUne}
+              alt="UNE en Línea"
+              width={120}
+              class="-ml-2 h-14 w-auto"
+            />
+            <p class="text-right text-xs font-semibold text-blue-100">
+              Encuesta 2026
+            </p>
+          </div>
+          <div class="mb-2 flex items-baseline justify-between gap-3 text-xs">
+            <p
+              id="etapa-nombre"
+              class="min-w-0 leading-relaxed font-bold tracking-wide min-[70rem]:uppercase"
+            >
+              Bienvenida
+            </p>
+            <span
+              id="etapa-numero"
+              class="shrink-0 text-blue-100 tabular-nums min-[70rem]:text-slate-600"
+              aria-hidden="true"
+            >
+              0%
+            </span>
+          </div>
+          <div
+            id="progreso-encuesta"
+            role="progressbar"
+            aria-label="Avance global de la encuesta"
+            aria-valuemin="0"
+            aria-valuemax={etapas.length}
+            aria-valuenow="0"
+            aria-valuetext="Bienvenida: 0%"
+            class="h-1.5 w-full overflow-hidden rounded-full bg-white/25 min-[70rem]:bg-slate-200"
+          >
+            <span
+              data-relleno-global
+              aria-hidden="true"
+              class="block h-full origin-left rounded-full bg-white motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-out min-[70rem]:bg-azul-une"
+              style="transform: scaleX(0)"
+            ></span>
+          </div>
+        </div>
+      </header>
+
+      <div class:list={[columnaEncuesta, "py-6 min-[70rem]:py-10 xl:py-12"]}>
         <section
           id="bienvenida"
           aria-labelledby="titulo-bienvenida"
-          class="rounded-2xl border border-slate-200 bg-white px-4 py-7 text-center sm:px-8 sm:py-9"
+          class="py-7 text-center sm:py-9 min-[70rem]:py-12"
         >
           <span class="mx-auto grid size-16 place-items-center rounded-full bg-blue-50 text-azul-une">
             <GraduationCap size={34} aria-hidden="true" />
@@ -108,25 +182,25 @@ const botonSecundario =
           </ul>
 
           <form id="bienvenida-encuesta" class="mx-auto mt-4 max-w-lg">
-            <label class="inline-flex min-h-11 cursor-pointer items-center gap-2.5 text-left text-sm">
+            <label class="inline-flex min-h-11 cursor-pointer items-start gap-2.5 py-2 text-left text-sm leading-relaxed">
               <input
                 id="consentimiento"
                 type="checkbox"
                 checked
-                class="size-5 shrink-0 cursor-pointer accent-azul-une focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azul-une"
+                class="mt-0.5 size-5 shrink-0 cursor-pointer accent-azul-une focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azul-une"
               />
-              <span>Acepto participar conforme al Aviso de Privacidad</span>
+              <span>
+                Acepto participar conforme al{" "}
+                <a
+                  href="/acerca/politicas/"
+                  class="font-semibold text-azul-une underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azul-une"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Aviso de privacidad
+                </a>
+              </span>
             </label>
-            <details class="mb-3 text-sm">
-              <summary class="cursor-pointer font-semibold text-azul-une underline underline-offset-2">
-                Consultar información de privacidad
-              </summary>
-              <p class="mt-2 rounded-lg bg-blue-50 p-3 text-left text-xs leading-relaxed">
-                Esta versión es un prototipo. Lo que ingreses solo permanece en
-                esta pantalla mientras esté abierta. El enlace al Aviso de
-                Privacidad oficial aún no está disponible.
-              </p>
-            </details>
             <button
               type="submit"
               disabled
@@ -138,32 +212,7 @@ const botonSecundario =
           </form>
         </section>
 
-        <div
-          id="cuestionario"
-          hidden
-          class="rounded-2xl border border-slate-200 bg-white px-4 py-6 sm:px-8 sm:py-8"
-        >
-          <div class="mb-6">
-            <div class="mb-2 flex flex-wrap items-center justify-between gap-1 text-xs">
-              <span
-                id="etapa-nombre"
-                class="font-bold tracking-wide text-azul-une uppercase"
-              ></span>
-              <span id="etapa-numero" class="text-slate-600"></span>
-            </div>
-            <div
-              id="progreso-encuesta"
-              role="progressbar"
-              aria-label="Avance global de la encuesta"
-              aria-valuemin="0"
-              aria-valuemax={etapas.length}
-              aria-valuenow="0"
-              class="h-2 w-full overflow-hidden rounded-full bg-slate-200"
-            >
-              <span data-relleno-global aria-hidden="true" class="block h-full origin-left rounded-full bg-azul-une motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-out" style="transform: scaleX(0)"></span>
-            </div>
-          </div>
-
+        <div id="cuestionario" hidden>
           {pantallas.map(({ id, titulo, descripcion, preguntas }) => (
             <form
               data-pantalla={id}
@@ -188,7 +237,7 @@ const botonSecundario =
                   <Pregunta pregunta={pregunta} />
                 ))}
               </div>
-              <div class="mt-6 flex flex-wrap justify-between gap-3 border-t border-slate-200 pt-5">
+              <div class="encuesta-acciones fixed inset-x-0 bottom-0 z-20 flex justify-between gap-2 border-t border-slate-200 bg-white px-5 pt-3 sm:px-6 min-[70rem]:static min-[70rem]:mt-8 min-[70rem]:px-0 min-[70rem]:pt-5">
                 <button type="button" data-anterior class={botonSecundario}>
                   <ArrowLeft size={16} aria-hidden="true" /> Anterior
                 </button>
@@ -229,13 +278,28 @@ const botonSecundario =
             <ArrowRight size={16} aria-hidden="true" />
           </a>
         </section>
-
-        <footer class="mt-3 text-center text-xs text-slate-600">
-          Prototipo · No envía ni guarda tus respuestas al cerrar la página
-        </footer>
       </div>
     </main>
   </body>
 </html>
 
 <script src="./_flujo.ts"></script>
+
+<style>
+  @media (width < 70rem) {
+    html {
+      scroll-padding-block: calc(7rem + env(safe-area-inset-top))
+        calc(4.5rem + env(safe-area-inset-bottom));
+    }
+
+    .encuesta-cabecera {
+      padding-top: env(safe-area-inset-top);
+    }
+    .encuesta-acciones {
+      padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+    }
+    .encuesta-contenido:has(#cuestionario:not([hidden])) {
+      padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+    }
+  }
+</style>

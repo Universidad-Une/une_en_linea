@@ -122,22 +122,27 @@ function actualizarChips(etapa: number, indice: number, respuestas: Respuestas) 
       indicador.setAttribute("aria-current", "step");
     else indicador.removeAttribute("aria-current");
 
-    const relleno = indicador.querySelector<HTMLElement>("[data-relleno-etapa]");
-    if (!relleno) continue;
-
-    let aplicables = 0;
-    let recorridas = 0;
-    for (const [i, pantalla] of formularios.entries()) {
-      if (pantalla.etapa !== numero || pantalla.cuando?.(respuestas) === false) continue;
-      aplicables++;
-      if (i < indice) recorridas++;
-    }
-    relleno.style.transform = `scaleX(${aplicables ? recorridas / aplicables : 0})`;
+    const aplicables = formularios.filter(
+      (pantalla) => pantalla.etapa === numero && pantalla.cuando?.(respuestas) !== false,
+    );
+    const completada = numero === 0 ? indice >= 0 : (
+      aplicables.length > 0 && aplicables.every((pantalla) => formularios.indexOf(pantalla) < indice)
+    );
+    indicador.toggleAttribute("data-completada", completada && numero !== etapa);
   }
 }
 
+function actualizarProgreso(etapa: number, texto: string) {
+  const avance = etapa / etapas.length;
+  const porcentaje = `${Math.round(avance * 100)}%`;
+  nombreEtapa.textContent = texto;
+  numeroEtapa.textContent = porcentaje;
+  progreso.setAttribute("aria-valuenow", String(etapa));
+  progreso.setAttribute("aria-valuetext", `${texto}: ${porcentaje}`);
+  rellenoGlobal.style.transform = `scaleX(${avance})`;
+}
+
 function mostrar(indice: number, respuestas: Respuestas) {
-  const veniaDeBienvenida = posicion === -1;
   posicion = indice;
   bienvenida.hidden = indice !== -1;
   cuestionario.hidden = indice < 0;
@@ -145,30 +150,21 @@ function mostrar(indice: number, respuestas: Respuestas) {
     pantalla.formulario.hidden = i !== indice;
 
   if (indice === -1) {
-    progreso.setAttribute("aria-valuenow", "0");
-    progreso.removeAttribute("aria-valuetext");
-    rellenoGlobal.style.transform = "scaleX(0)";
+    actualizarProgreso(0, "Bienvenida");
     actualizarChips(0, indice, respuestas);
     enfocar(bienvenida);
     return;
   }
   const { etapa, formulario } = formularios[indice];
-  // Al mostrar la primera pantalla, establece el ancho inicial antes de animar.
-  if (veniaDeBienvenida) rellenoGlobal.getBoundingClientRect();
-  rellenoGlobal.style.transform = `scaleX(${etapa / etapas.length})`;
-  progreso.setAttribute("aria-valuenow", String(etapa));
-  progreso.setAttribute(
-    "aria-valuetext",
-    `Etapa ${etapa} de ${etapas.length}: ${etapas[etapa - 1]}`,
-  );
-  nombreEtapa.textContent = `${String(etapa).padStart(2, "0")} / ${etapas[etapa - 1]}`;
-  numeroEtapa.textContent = `Etapa ${etapa} de ${etapas.length}`;
+  actualizarProgreso(etapa, `${etapa} de ${etapas.length} · ${etapas[etapa - 1]}`);
   actualizarChips(etapa, indice, respuestas);
   enfocar(formulario);
 }
 
 function terminar(elegible: boolean, respuestas: Respuestas) {
   actualizarChips(-1, posicion + 1, respuestas);
+  actualizarProgreso(elegible ? etapas.length : formularios[posicion].etapa,
+    elegible ? "Encuesta completada" : "Encuesta finalizada");
   posicion = -2;
   bienvenida.hidden = cuestionario.hidden = true;
   final.hidden = false;
