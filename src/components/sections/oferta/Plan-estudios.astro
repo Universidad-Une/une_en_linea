@@ -19,6 +19,7 @@ interface Props {
   ctaLink?: string;
   tituloPdfEnUnaLinea?: boolean;
   plantillaPdf?: string;
+  tituloPdfDesplazarY?: number;
 }
 
 const {
@@ -28,7 +29,8 @@ const {
   ctaText = "Descargar plan de estudios",
   ctaLink = "#",
   tituloPdfEnUnaLinea = false,
-  plantillaPdf = "/plan_de_estudios.pdf",
+  plantillaPdf = "/plan_de_estudios_especial.pdf",
+  tituloPdfDesplazarY = 0,
 } = Astro.props;
 
 // Normalizamos la estructura
@@ -148,7 +150,7 @@ const componentId = `plan-estudios-${Math.random().toString(36).substr(2, 9)}`;
   </div>
 </section>
 
-<script define:vars={{ displayTitle, subtitle, blocksArray, componentId, tituloPdfEnUnaLinea, plantillaPdf }}>
+<script define:vars={{ displayTitle, subtitle, blocksArray, componentId, tituloPdfEnUnaLinea, plantillaPdf, tituloPdfDesplazarY }}>
   // 1. Modificamos esta función para cargar TAMBIÉN fontkit
   async function loadPdfLib() {
     // Si ya existen las librerías en window, las devolvemos
@@ -263,7 +265,8 @@ const componentId = `plan-estudios-${Math.random().toString(36).substr(2, 9)}`;
         throw new Error("El título excede el espacio disponible en el PDF.");
       }
       const titleLineHeight = titleSize * 1.1;
-      const titleTop = titleArea.y + (titleArea.height - titleLines.length * titleLineHeight) / 2;
+      const tituloDesplazarY = Number(tituloPdfDesplazarY || 0);
+      const titleTop = titleArea.y + (titleArea.height - titleLines.length * titleLineHeight) / 2 - tituloDesplazarY;
       titleLines.forEach((line, index) => {
         const lineWidth = fontBold.widthOfTextAtSize(line, px(titleSize)) / scale;
         drawTextAt(line, titleArea.x + (titleArea.width - lineWidth) / 2,

@@ -132,11 +132,12 @@ const linkPdf = "/requisitos/licenciatura.pdf";
 
     <Detalles_Formacion
       durationLabel="Duración"
-      duration="10 Cuatrimestres"
+      duration="10 cuatrimestres"
+      durationDescription="Para completar el plan de estudios."
       modeLabel="Modalidad"
       mode="En línea"
+      modeDescription="Horarios flexibles y acompañamiento docente."
       benefitsLabel="¿Por qué Comunicación en UNE?"
-      brochureUrl="https://contenido.une-enlinea.com/web/brochure/LMC_Comunicacion_PLN_BRCH"
       benefits={[
         "Enfoque en nuevas plataformas y redes sociales.",
         "Prácticas en producción de radio, video y podcast.",
@@ -153,7 +154,7 @@ const linkPdf = "/requisitos/licenciatura.pdf";
 
     <Requisitos requirements={listaRequisitos} pdfUrl={linkPdf} />
 
-    <Plan_estudios blocks={plan} />
+    <Plan_estudios blocks={plan} tituloPdfDesplazarY={20} />
 
     <Faq faqs={infoActual} />
 
