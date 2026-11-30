@@ -12,7 +12,7 @@ import CarreraImg from "@/assets/imagenes/cards_licenciaturas/comunicacion-27.we
 
 // 2. Componentes de la Sección (Oferta)
 import Proposito_competencias from "@/components/sections/oferta/Propósito-competencias.astro";
-import Detalles_Formacion from "@/components/sections/oferta/Detalles-Formación.astro";
+import FichaAcademica from "@/components/sections/oferta/ficha_academica.astro";
 import Requisitos from "@/components/sections/oferta/Requisitos.astro";
 import Plan_estudios from "@/components/sections/oferta/Plan-estudios.astro";
 
@@ -130,30 +130,25 @@ const linkPdf = "/requisitos/licenciatura.pdf";
       imagenAlt="Equipo de comunicación en sala de redacción digital"
     />
 
-    <Detalles_Formacion
+    <FichaAcademica
       durationLabel="Duración"
-      duration="10 Cuatrimestres"
+      duration="10 cuatrimestres"
+      durationDescription="Para completar el plan de estudios."
       modeLabel="Modalidad"
       mode="En línea"
+      modeDescription="Horarios flexibles y acompañamiento docente."
       benefitsLabel="¿Por qué Comunicación en UNE?"
-      brochureUrl="https://contenido.une-enlinea.com/web/brochure/LMC_Comunicacion_PLN_BRCH"
       benefits={[
         "Enfoque en nuevas plataformas y redes sociales.",
         "Prácticas en producción de radio, video y podcast.",
         "Formación en relaciones públicas y manejo de crisis.",
         "Docentes expertos en la industria mediática actual.",
       ]}
-      outcomes={[
-        "Dirige agencias de contenido y relaciones públicas.",
-        "Desarróllate como periodista o locutor en medios masivos.",
-        "Coordina la comunicación corporativa en empresas globales.",
-        "Gestiona campañas de marketing político y social.",
-      ]}
     />
 
     <Requisitos requirements={listaRequisitos} pdfUrl={linkPdf} />
 
-    <Plan_estudios blocks={plan} />
+    <Plan_estudios blocks={plan} tituloPdfDesplazarY={20} />
 
     <Faq faqs={infoActual} />
 
