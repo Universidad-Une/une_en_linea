@@ -9,7 +9,9 @@ const inicio = document.querySelector<HTMLFormElement>("#bienvenida-encuesta")!;
 const cuestionario = document.querySelector<HTMLElement>("#cuestionario")!;
 const final = document.querySelector<HTMLElement>("#final-encuesta")!;
 const progreso = document.querySelector<HTMLElement>("#progreso-encuesta")!;
-const rellenoGlobal = progreso.querySelector<HTMLElement>("[data-relleno-global]")!;
+const rellenoGlobal = progreso.querySelector<HTMLElement>(
+  "[data-relleno-global]",
+)!;
 const nombreEtapa = document.querySelector<HTMLElement>("#etapa-nombre")!;
 const numeroEtapa = document.querySelector<HTMLElement>("#etapa-numero")!;
 const mensajeFinal = document.querySelector<HTMLElement>("#mensaje-final")!;
@@ -115,20 +117,31 @@ function enfocar(contenedor: HTMLElement) {
   window.scrollTo({ top: 0, behavior: "instant" });
 }
 
-function actualizarChips(etapa: number, indice: number, respuestas: Respuestas) {
+function actualizarChips(
+  etapa: number,
+  indice: number,
+  respuestas: Respuestas,
+) {
   for (const indicador of indicadores) {
     const numero = Number(indicador.dataset.etapa);
-    if (numero === etapa)
-      indicador.setAttribute("aria-current", "step");
+    if (numero === etapa) indicador.setAttribute("aria-current", "step");
     else indicador.removeAttribute("aria-current");
 
     const aplicables = formularios.filter(
-      (pantalla) => pantalla.etapa === numero && pantalla.cuando?.(respuestas) !== false,
+      (pantalla) =>
+        pantalla.etapa === numero && pantalla.cuando?.(respuestas) !== false,
     );
-    const completada = numero === 0 ? indice >= 0 : (
-      aplicables.length > 0 && aplicables.every((pantalla) => formularios.indexOf(pantalla) < indice)
+    const completada =
+      numero === 0
+        ? indice >= 0
+        : aplicables.length > 0 &&
+          aplicables.every(
+            (pantalla) => formularios.indexOf(pantalla) < indice,
+          );
+    indicador.toggleAttribute(
+      "data-completada",
+      completada && numero !== etapa,
     );
-    indicador.toggleAttribute("data-completada", completada && numero !== etapa);
   }
 }
 
@@ -156,15 +169,20 @@ function mostrar(indice: number, respuestas: Respuestas) {
     return;
   }
   const { etapa, formulario } = formularios[indice];
-  actualizarProgreso(etapa, `${etapa} de ${etapas.length} · ${etapas[etapa - 1]}`);
+  actualizarProgreso(
+    etapa,
+    `${etapa} de ${etapas.length} · ${etapas[etapa - 1]}`,
+  );
   actualizarChips(etapa, indice, respuestas);
   enfocar(formulario);
 }
 
 function terminar(elegible: boolean, respuestas: Respuestas) {
   actualizarChips(-1, posicion + 1, respuestas);
-  actualizarProgreso(elegible ? etapas.length : formularios[posicion].etapa,
-    elegible ? "Encuesta completada" : "Encuesta finalizada");
+  actualizarProgreso(
+    elegible ? etapas.length : formularios[posicion].etapa,
+    elegible ? "Encuesta completada" : "Encuesta finalizada",
+  );
   posicion = -2;
   bienvenida.hidden = cuestionario.hidden = true;
   final.hidden = false;
@@ -173,7 +191,7 @@ function terminar(elegible: boolean, respuestas: Respuestas) {
     formulario.reset();
   }
   mensajeFinal.textContent = elegible
-    ? "Tus respuestas ayudarían a mejorar la experiencia de las próximas generaciones de UNE en Línea. Completaste el prototipo y tus respuestas no se enviaron."
+    ? "Tus respuestas ayudarían a mejorar la experiencia de UNE en Línea."
     : "Esta encuesta está dirigida a egresadas y egresados que ya concluyeron sus materias. Gracias por tu interés en participar.";
   enfocar(final);
 }
