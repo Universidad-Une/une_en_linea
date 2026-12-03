@@ -1,4 +1,5 @@
 import { etapas, pantallas, type Respuestas } from "./_cuestionario";
+import { enviarRespuestas, prepararEnvio } from "./_envio";
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
@@ -35,10 +36,17 @@ const formularios = pantallas.map((pantalla) => {
       contador: grupo.querySelector<HTMLElement>("[data-contador]"),
     };
   });
-  return { ...pantalla, preguntas, formulario };
+  return {
+    ...pantalla,
+    preguntas,
+    formulario,
+    error: formulario.querySelector<HTMLElement>("[data-error]")!,
+    estado: formulario.querySelector<HTMLElement>("[data-estado]")!,
+  };
 });
 
 let posicion = -1;
+let enviando = false;
 
 function actualizarMultiple(
   controles: HTMLInputElement[],
@@ -169,6 +177,7 @@ function mostrar(indice: number, respuestas: Respuestas) {
     return;
   }
   const { etapa, formulario } = formularios[indice];
+  formularios[indice].error.textContent = "";
   actualizarProgreso(
     etapa,
     `${etapa} de ${etapas.length} · ${etapas[etapa - 1]}`,
@@ -191,15 +200,49 @@ function terminar(elegible: boolean, respuestas: Respuestas) {
     formulario.reset();
   }
   mensajeFinal.textContent = elegible
-    ? "Tus respuestas ayudarían a mejorar la experiencia de UNE en Línea."
+    ? "Recibimos tus respuestas. Gracias por ayudarnos a mejorar la experiencia de UNE en Línea."
     : "Esta encuesta está dirigida a egresadas y egresados que ya concluyeron sus materias. Gracias por tu interés en participar.";
   enfocar(final);
 }
 
 inicio.addEventListener("submit", (evento) => {
   evento.preventDefault();
+  if (!consentimiento.checked) return;
   mostrar(0, sincronizar());
 });
+
+function validarPantalla(indice: number, respuestas: Respuestas) {
+  const pantalla = formularios[indice];
+  const pregunta = pantalla.preguntas.find(({ id, opcional, grupo, controles }) =>
+    !grupo.disabled && ((!opcional && !respuestas[id]?.length) || controles.some((control) => !control.validity.valid)),
+  );
+  if (!pregunta) return true;
+  if (posicion !== indice) mostrar(indice, respuestas);
+  pantalla.error.textContent = `Revisa tu respuesta: ${pregunta.titulo}`;
+  pregunta.controles.find((control) => !control.disabled)?.focus();
+  return false;
+}
+
+async function finalizarEnvio(respuestas: Respuestas) {
+  const { formulario, estado, error } = formularios[posicion];
+  const botones = formulario.querySelectorAll<HTMLButtonElement>("button");
+  const controles = formulario.querySelector<HTMLElement>("[data-controles]")!;
+  enviando = true;
+  controles.inert = true;
+  botones.forEach((boton) => (boton.disabled = true));
+  estado.textContent = "Enviando tus respuestas…";
+  try {
+    await enviarRespuestas(prepararEnvio(respuestas));
+    terminar(true, respuestas);
+  } catch (fallo) {
+    error.textContent = fallo instanceof Error ? fallo.message : "No se pudo confirmar el envío. Vuelve a intentar.";
+  } finally {
+    enviando = false;
+    controles.inert = false;
+    botones.forEach((boton) => (boton.disabled = false));
+    estado.textContent = "";
+  }
+}
 
 for (const [indice, { formulario, preguntas }] of formularios.entries()) {
   const actualizar = (evento: Event) => {
@@ -232,7 +275,7 @@ for (const [indice, { formulario, preguntas }] of formularios.entries()) {
   };
   formulario.addEventListener("input", actualizar);
   formulario.querySelector("[data-anterior]")?.addEventListener("click", () => {
-    if (indice !== posicion) return;
+    if (indice !== posicion || enviando) return;
     const respuestas = sincronizar();
     let anterior = indice - 1;
     while (
@@ -244,8 +287,10 @@ for (const [indice, { formulario, preguntas }] of formularios.entries()) {
   });
   formulario.addEventListener("submit", (evento) => {
     evento.preventDefault();
-    if (indice !== posicion) return;
+    if (indice !== posicion || enviando) return;
     const respuestas = sincronizar();
+    formularios[indice].error.textContent = "";
+    if (!validarPantalla(indice, respuestas)) return;
 
     if (respuestas.A4?.includes("3")) {
       terminar(false, respuestas);
@@ -258,8 +303,12 @@ for (const [indice, { formulario, preguntas }] of formularios.entries()) {
       formularios[siguiente].cuando?.(respuestas) === false
     )
       siguiente++;
-    if (siguiente === formularios.length) terminar(true, respuestas);
-    else mostrar(siguiente, respuestas);
+    if (siguiente === formularios.length) {
+      for (const [i, pantalla] of formularios.entries()) {
+        if (pantalla.cuando?.(respuestas) !== false && !validarPantalla(i, respuestas)) return;
+      }
+      void finalizarEnvio(respuestas);
+    } else mostrar(siguiente, respuestas);
   });
 }
 
