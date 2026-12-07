@@ -8,10 +8,12 @@ import {
   Clock,
   GraduationCap,
   ShieldCheck,
+  TriangleAlert,
 } from "@lucide/astro";
 import logoUne from "@logos/UNE_en_linea_blanco.webp";
 import "../../styles/global.css";
 import Pregunta from "./_pregunta.astro";
+import Gracias from "./_gracias.astro";
 import { etapas, pantallas } from "./_cuestionario";
 
 const botonPrincipal =
@@ -32,11 +34,14 @@ const columnaEncuesta =
     />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="theme-color" content="#001a71" />
-    <link rel="icon" href="/favicon.ico" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <title>Encuesta de egresados 2026 | UNE en Línea</title>
   </head>
   <body class="min-h-dvh bg-white font-sans text-slate-700 min-[70rem]:[--ancho-panel:clamp(300px,25vw,360px)]">
     <aside
+      id="panel-encuesta"
       aria-label="Encuesta de egresados UNE en Línea"
       class="fixed inset-y-0 left-0 hidden w-[var(--ancho-panel)] flex-col overflow-y-auto bg-azul-une px-8 py-9 text-white min-[70rem]:flex"
     >
@@ -90,7 +95,7 @@ const columnaEncuesta =
       </div>
     </aside>
 
-    <main class="encuesta-contenido min-h-dvh [--margen-encuesta:20px] sm:[--margen-encuesta:24px] min-[70rem]:ml-[var(--ancho-panel)] min-[70rem]:[--margen-encuesta:40px] xl:[--margen-encuesta:48px]">
+    <main id="contenido-encuesta" class="encuesta-contenido min-h-dvh [--margen-encuesta:20px] sm:[--margen-encuesta:24px] min-[70rem]:ml-[var(--ancho-panel)] min-[70rem]:[--margen-encuesta:40px] xl:[--margen-encuesta:48px]">
       <header class="encuesta-cabecera sticky top-0 z-20 bg-azul-une pb-4 text-white min-[70rem]:static min-[70rem]:bg-white min-[70rem]:pt-10 min-[70rem]:pb-0 min-[70rem]:text-azul-une xl:pt-12">
         <div class={columnaEncuesta}>
           <div class="mb-2 flex items-center justify-between gap-3 min-[70rem]:hidden">
@@ -181,13 +186,15 @@ const columnaEncuesta =
             </li>
           </ul>
 
-          <form id="bienvenida-encuesta" class="mx-auto mt-4 max-w-lg">
+          <form id="bienvenida-encuesta" novalidate class="mx-auto mt-4 max-w-lg">
             <label class="inline-flex min-h-11 cursor-pointer items-start gap-2.5 py-2 text-left text-sm leading-relaxed">
               <input
                 id="consentimiento"
                 type="checkbox"
                 required
-                class="mt-0.5 size-5 shrink-0 cursor-pointer accent-azul-une focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azul-une"
+                checked
+                aria-describedby="consentimiento-error"
+                class="mt-0.5 size-5 shrink-0 cursor-pointer accent-azul-une focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azul-une aria-[invalid=true]:accent-red-600 aria-[invalid=true]:outline-2 aria-[invalid=true]:outline-offset-2 aria-[invalid=true]:outline-red-600"
               />
               <span>
                 Acepto participar conforme al{" "}
@@ -201,6 +208,16 @@ const columnaEncuesta =
                 </a>
               </span>
             </label>
+            <p
+              id="consentimiento-error"
+              data-error-consentimiento
+              role="alert"
+              hidden
+              class="mt-1 flex items-start gap-1.5 text-left text-sm leading-relaxed font-normal text-red-700"
+            >
+              <TriangleAlert size={14} class="mt-1 shrink-0" aria-hidden="true" />
+              Marca la casilla para continuar.
+            </p>
             <button
               type="submit"
               disabled
@@ -217,6 +234,7 @@ const columnaEncuesta =
             <form
               data-pantalla={id}
               hidden
+              novalidate
               autocomplete="off"
               aria-labelledby={`${id}-titulo`}
             >
@@ -279,13 +297,13 @@ const columnaEncuesta =
           >
             Gracias por tu tiempo
           </h2>
-          <p
-            id="mensaje-final"
-            class="mx-auto mt-3 max-w-lg text-sm leading-relaxed sm:text-base"
-          ></p>
+          <p class="mx-auto mt-3 max-w-lg text-sm leading-relaxed sm:text-base">
+            Esta encuesta está dirigida a egresadas y egresados que ya concluyeron sus materias. Gracias por tu interés en participar.
+          </p>
         </section>
       </div>
     </main>
+    <Gracias />
   </body>
 </html>
 

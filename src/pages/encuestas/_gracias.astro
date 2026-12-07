@@ -1,0 +1,258 @@
+---
+import { Image } from "astro:assets";
+import {
+  ArrowRight,
+  CircleCheck,
+  HeartHandshake,
+  MessagesSquare,
+} from "@lucide/astro";
+import logoUne from "@logos/une-enlinea.png";
+
+interface Props {
+  vistaPrevia?: "si" | "no";
+}
+
+const { vistaPrevia } = Astro.props;
+---
+
+<main
+  id="gracias-encuesta"
+  aria-labelledby="titulo-gracias"
+  hidden={!vistaPrevia}
+  class="gracias flex min-h-dvh flex-col"
+>
+  <header class="flex items-center justify-between gap-3 border-b border-blue-100 bg-white px-5 py-2 sm:px-10">
+    <Image
+      src={logoUne}
+      width={120}
+      alt="UNE en Línea"
+      class="h-12 w-auto sm:h-14"
+    />
+    <p class="flex items-center gap-1.5 text-xs font-medium text-emerald-800 sm:text-sm">
+      <CircleCheck size={16} class="shrink-0" aria-hidden="true" />
+      Encuesta completada
+    </p>
+  </header>
+
+  <div class="mx-auto flex w-full max-w-[640px] grow flex-col items-center justify-center px-5 py-8 text-center sm:px-6 sm:py-10">
+    <svg
+      class="h-[160px] w-full max-w-[300px] overflow-visible sm:h-[200px]"
+      viewBox="0 0 300 200"
+      fill="none"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient
+          id="gracias-medalla"
+          x1="108"
+          y1="61"
+          x2="186"
+          y2="145"
+          gradientUnits="userSpaceOnUse"
+        >
+          <stop stop-color="#3278bb" />
+          <stop offset="1" stop-color="#143b75" />
+        </linearGradient>
+      </defs>
+      <g class="ondas">
+        <circle cx="150" cy="100" r="96" stroke="#c8dcf2" />
+        <circle cx="150" cy="100" r="79" fill="#e4eef9" />
+        <circle cx="150" cy="100" r="62" fill="#d4e4f6" />
+      </g>
+      <g class="particulas" fill="#79a5d4">
+        <circle cx="43" cy="48" r="4" />
+        <circle cx="260" cy="37" r="3" />
+        <circle cx="25" cy="133" r="3" />
+        <circle cx="270" cy="142" r="4" />
+        <rect
+          x="258"
+          y="91"
+          width="10"
+          height="10"
+          rx="2"
+          transform="rotate(27 263 96)"
+          fill="#cb9b39"
+        />
+        <path
+          d="M232 11v16m-8-8h16M68 160v12m-6-6h12"
+          stroke="#6798cb"
+          stroke-width="2"
+          stroke-linecap="round"
+        />
+      </g>
+      <circle
+        class="medalla"
+        cx="150"
+        cy="100"
+        r="47"
+        fill="url(#gracias-medalla)"
+      />
+      <path
+        class="paloma"
+        d="m128 101 14 14 31-31"
+        pathLength="1"
+        stroke="white"
+        stroke-width="7"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </svg>
+
+    <div class="mensaje mt-5">
+      <p class="text-xs font-medium tracking-wider text-blue-800 uppercase">
+        Tu experiencia nos ayuda a crecer
+      </p>
+      <h1
+        id="titulo-gracias"
+        tabindex="-1"
+        class="mt-2 text-[28px] leading-tight font-bold text-azul-une sm:text-4xl"
+      >
+        ¡Gracias por compartir tu experiencia!
+      </h1>
+      <p class="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-slate-700 sm:text-base">
+        Tu participación nos ayuda a conocer la trayectoria profesional de
+        nuestros egresados y a mejorar la formación de las futuras generaciones
+        de UNE en Línea.
+      </p>
+      <p class="mt-4 inline-flex items-center gap-2 rounded-full bg-blue-50 px-3 py-2 text-xs text-blue-900 sm:text-sm">
+        <CircleCheck size={16} class="shrink-0" aria-hidden="true" />
+        Tus respuestas se registraron correctamente
+      </p>
+    </div>
+
+    <div
+      data-entrevista="si"
+      hidden={vistaPrevia !== "si"}
+      class="mensaje mt-5 w-full rounded-xl border border-blue-100 bg-blue-50/65 p-4 text-left"
+    >
+      <h2 class="flex items-center gap-2 text-sm font-medium text-azul-une">
+        <MessagesSquare size={18} class="shrink-0" aria-hidden="true" />
+        Sigamos en contacto
+      </h2>
+      <p class="mt-2 text-sm leading-relaxed text-slate-700">
+        Gracias por tu disposición para participar en una entrevista. Si te
+        seleccionamos, podremos contactarte por el medio que compartiste.
+      </p>
+    </div>
+    <div
+      data-entrevista="no"
+      hidden={vistaPrevia !== "no"}
+      class="mensaje mt-5 w-full rounded-xl border border-blue-100 bg-blue-50/65 p-4 text-left"
+    >
+      <h2 class="flex items-center gap-2 text-sm font-medium text-azul-une">
+        <HeartHandshake size={18} class="shrink-0" aria-hidden="true" />
+        Gracias por seguir siendo parte de UNE
+      </h2>
+      <p class="mt-2 text-sm leading-relaxed text-slate-700">
+        Tu experiencia nos ayuda a crear mejores oportunidades educativas para
+        nuestra comunidad de egresados.
+      </p>
+    </div>
+
+    <div class="accion mt-6">
+      <a
+        href="/"
+        class="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-azul-une px-5 py-3 text-sm font-medium text-white hover:bg-blue-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azul-une"
+      >
+        Volver a UNE en Línea <ArrowRight size={16} aria-hidden="true" />
+      </a>
+      <p class="mt-3 text-xs text-slate-600 italic">
+        Seguimos siendo parte de tu historia.
+      </p>
+    </div>
+  </div>
+
+  <footer class="border-t border-blue-100 px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-center text-xs text-slate-600">
+    UNE en Línea · Encuesta de empleabilidad de egresados 2026
+  </footer>
+</main>
+
+<style>
+  .gracias {
+    background:
+      radial-gradient(ellipse 36rem 25rem at 50% 30%, #e9f2fc, transparent),
+      white;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .gracias:not([hidden]) .medalla {
+      animation: aparecer 450ms ease-out both;
+    }
+    .gracias:not([hidden]) .ondas {
+      animation: aparecer 800ms ease-out both;
+    }
+    .gracias:not([hidden]) .paloma {
+      animation: trazar 600ms ease-out 150ms both;
+    }
+    .gracias:not([hidden]) .particulas {
+      animation: celebrar 1200ms ease-out both;
+    }
+    .gracias:not([hidden]) .mensaje {
+      animation: subir 500ms ease-out 150ms both;
+    }
+    .gracias:not([hidden]) .accion {
+      animation: mostrar 400ms ease-out 350ms backwards;
+    }
+
+    .medalla,
+    .ondas,
+    .particulas {
+      transform-origin: 150px 100px;
+    }
+    .gracias:not([hidden]) .accion:focus-within {
+      animation: none;
+    }
+
+    @keyframes aparecer {
+      from {
+        opacity: 0;
+        transform: scale(0.85);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+    @keyframes trazar {
+      from {
+        stroke-dasharray: 1;
+        stroke-dashoffset: 1;
+      }
+      to {
+        stroke-dasharray: 1;
+        stroke-dashoffset: 0;
+      }
+    }
+    @keyframes celebrar {
+      0% {
+        opacity: 0;
+        transform: scale(0.55);
+      }
+      38% {
+        opacity: 0.85;
+      }
+      100% {
+        opacity: 0;
+        transform: scale(1.08);
+      }
+    }
+    @keyframes subir {
+      from {
+        opacity: 0;
+        transform: translateY(12px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    @keyframes mostrar {
+      from {
+        opacity: 0;
+      }
+      to {
+        opacity: 1;
+      }
+    }
+  }
+</style>

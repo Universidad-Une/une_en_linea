@@ -1,5 +1,5 @@
 ---
-import { Check } from "@lucide/astro";
+import { Check, TriangleAlert } from "@lucide/astro";
 import type { Pregunta } from "./_cuestionario";
 
 interface Props {
@@ -22,15 +22,17 @@ const esGrupo = tipo === "radio" || tipo === "multiple" || tipo === "escala";
 const esServicio = id.startsWith("H1_");
 const esCompetencia = id.startsWith("G1_");
 const descripcion = ayuda || tipo === "multiple" ? `${id}-ayuda` : undefined;
+const errorId = `${id}-error`;
+const descritoPor = [descripcion, errorId].filter(Boolean).join(" ");
 const control =
-  "w-full min-h-11 rounded-lg border border-slate-400 bg-white px-3 py-2 text-base text-slate-800 font-sans focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azul-une";
-const etiqueta = "block text-sm leading-relaxed font-semibold text-slate-900";
+  "w-full min-h-11 rounded-lg border border-slate-400 bg-white px-3 py-2 text-base text-slate-800 font-sans focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azul-une aria-[invalid=true]:border-red-600";
+const etiqueta = "block text-sm leading-relaxed font-medium text-slate-900";
 ---
 
 <fieldset
   data-pregunta={id}
-  class:list={["min-w-0", !mitad && "sm:col-span-2"]}
-  aria-describedby={esGrupo ? descripcion : undefined}
+  class:list={["group min-w-0", !mitad && "sm:col-span-2"]}
+  aria-describedby={esGrupo ? descritoPor : undefined}
   hidden={!!cuando}
   disabled={!!cuando}
 >
@@ -70,7 +72,7 @@ const etiqueta = "block text-sm leading-relaxed font-semibold text-slate-900";
   {esGrupo ? (
     <div
       class:list={[
-        "mt-2 grid gap-2",
+        "mt-2 grid gap-2 rounded-lg group-aria-[invalid=true]:outline group-aria-[invalid=true]:outline-offset-2 group-aria-[invalid=true]:outline-red-600",
         esServicio && "grid-cols-2 sm:grid-cols-5",
         esCompetencia && "grid-cols-5",
         id === "I1" && "grid-cols-4 min-[380px]:grid-cols-6 sm:grid-cols-11",
@@ -87,7 +89,7 @@ const etiqueta = "block text-sm leading-relaxed font-semibold text-slate-900";
           />
           <span
             class:list={[
-              "flex min-h-11 items-center gap-2 rounded-lg border border-slate-400 bg-white py-2 text-sm text-slate-800 font-sans peer-checked:border-azul-une peer-checked:bg-blue-50 peer-checked:text-azul-une peer-checked:font-semibold peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-azul-une peer-disabled:opacity-60",
+              "flex min-h-11 items-center gap-2 rounded-lg border border-slate-400 bg-white py-2 text-sm font-normal text-slate-800 font-sans peer-checked:border-azul-une peer-checked:bg-blue-50 peer-checked:text-azul-une peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-azul-une peer-disabled:opacity-60",
               tipo === "escala"
                 ? "h-full justify-center px-1 text-center"
                 : "px-3 peer-checked:pr-9",
@@ -110,7 +112,7 @@ const etiqueta = "block text-sm leading-relaxed font-semibold text-slate-900";
       id={id}
       name={id}
       class:list={[control, "mt-2"]}
-      aria-describedby={descripcion}
+      aria-describedby={descritoPor}
     >
       <option value="" selected disabled={!opcional}>
         {placeholder ?? "Selecciona una opción"}
@@ -126,7 +128,7 @@ const etiqueta = "block text-sm leading-relaxed font-semibold text-slate-900";
       maxlength="1500"
       rows="3"
       class:list={[control, "mt-2 resize-y"]}
-      aria-describedby={descripcion}
+      aria-describedby={descritoPor}
     ></textarea>
   ) : (
     <input
@@ -138,8 +140,18 @@ const etiqueta = "block text-sm leading-relaxed font-semibold text-slate-900";
       step={tipo === "numero" ? 1 : undefined}
       maxlength={tipo === "texto" ? 250 : undefined}
       placeholder={placeholder}
-      aria-describedby={descripcion}
+      aria-describedby={descritoPor}
       class:list={[control, "mt-2"]}
     />
   )}
+  <p
+    id={errorId}
+    data-error-pregunta
+    role="alert"
+    hidden
+    class="mt-2 flex items-start gap-1.5 text-sm leading-relaxed font-normal text-red-700"
+  >
+    <TriangleAlert size={14} class="mt-1 shrink-0" aria-hidden="true" />
+    <span data-error-texto></span>
+  </p>
 </fieldset>
