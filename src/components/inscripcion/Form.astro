@@ -1,5 +1,9 @@
 ---
 import { CAMPOS_INSCRIPCION } from "@server/validacion.mjs";
+import {
+  FORM_ID_CONTACTO,
+  FORM_ID_INSCRIPCION,
+} from "@/lib/dispatcher_formularios.mjs";
 import { ETIQUETAS_CAMPOS, etiquetaOpcion } from "./etiquetas.mjs";
 import WelcomeCard from "./WelcomeCard.astro";
 import {
@@ -15,8 +19,11 @@ import {
 interface Props {
   variant?: "inscripcion" | "contacto";
   origenFormulario?: string;
+  formId?: string;
 }
-const { variant = "inscripcion", origenFormulario = variant } = Astro.props;
+const { variant = "inscripcion", origenFormulario = variant, formId } = Astro.props;
+const formIdResuelto =
+  formId ?? (variant === "contacto" ? FORM_ID_CONTACTO : FORM_ID_INSCRIPCION);
 // La aceptación del aviso se valida solo en la interfaz, sin pregunta de destino.
 const camposLocales = [
   ["compromiso", null, "MULTIPLE_CHOICE", true, "Como alumno de CENTRO UNIVERSITARIO UNE A.C., me comprometo a respetar y cumplir con el reglamento institucional; asimismo, autorizo a CENTRO UNIVERSITARIO UNE A.C. al uso interno y con fines de inscribirme como alumno para el uso de mis datos personales. Entiendo que el llenado de esta solicitud no garantiza mi inscripción y que será válida hasta que realice el pago de la primera parcialidad que corresponde al ciclo escolar. https://une-enlinea.com/", ["Sí"]],
@@ -50,6 +57,7 @@ const adicionales = camposFormulario.filter(([campo]) =>
     <form
       id="formulario-inscripcion"
       data-origen-formulario={origenFormulario}
+      data-form-id={formIdResuelto}
       class="inscripcion-form"
     >
       <div class="form-heading">
@@ -426,6 +434,10 @@ const adicionales = camposFormulario.filter(([campo]) =>
   import {
     validarInscripcion,
   } from "@server/validacion.mjs";
+  import {
+    crearClienteDispatcher,
+    mensajeErrorComun,
+  } from "@/lib/dispatcher_formularios.mjs";
   import { ETIQUETAS_CAMPOS } from "./etiquetas.mjs";
   const form = document.querySelector<HTMLFormElement>(
     "#formulario-inscripcion",
@@ -436,6 +448,11 @@ const adicionales = camposFormulario.filter(([campo]) =>
   const status = document.querySelector<HTMLParagraphElement>(
     "#estado-inscripcion",
   )!;
+  const cliente = crearClienteDispatcher({
+    url: import.meta.env.PUBLIC_DISPATCHER_URL ?? "",
+    formId: form.dataset.formId ?? "",
+    timeoutMs: 35000,
+  });
 
   const termsDialog =
     form.querySelector<HTMLDialogElement>("#terminos-dialog")!;
@@ -568,36 +585,45 @@ const adicionales = camposFormulario.filter(([campo]) =>
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (submit.disabled) return;
-    const data = datosValidos();
-    if (!data) return;
-    mostrarCarga(submit, true, "Guardando…");
-    status.textContent = "Estamos registrando tu solicitud.";
-    try {
-      const response = await fetch("/api/forms/inscripcion", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify(data),
-        signal: AbortSignal.timeout(35000),
-      });
-      const result = await response.json();
-      if (response.ok && result.success === true) {
-        status.textContent = result.queued
-          ? "Tu solicitud fue recibida y su envío está en proceso. Redirigiendo…"
-          : "Tu solicitud se registró correctamente. Redirigiendo…";
-        window.location.assign("/contacto/gracias");
-        return;
-      }
-      status.textContent =
-        result.message ||
-        "No pudimos confirmar el envío. Verifica si se registró antes de repetir el envío.";
-    } catch {
-      status.textContent =
-        "No pudimos confirmar el registro. Verifica si se guardó antes de repetir el envío.";
+    if (submit.disabled || cliente.enCurso) return;
+
+    // Tras un resultado incierto se reenvía el contenido original con la misma clave.
+    const reutilizando = cliente.tieneEnvioPendiente;
+    const data = reutilizando ? null : datosValidos();
+    if (!reutilizando && !data) return;
+
+    mostrarCarga(submit, true, reutilizando ? "Reintentando…" : "Guardando…");
+    status.textContent = reutilizando
+      ? "Reintentando el envío original con la misma clave de idempotencia."
+      : "Estamos registrando tu solicitud.";
+
+    const resultado = await cliente.enviar(data ?? {});
+
+    if (resultado.estado === "confirmado") {
+      status.textContent = "Tu solicitud fue recibida. Redirigiendo…";
+      window.location.assign("/contacto/gracias");
+      return;
     }
+
+    if (resultado.estado === "rechazado") {
+      const campos = resultado.fields ? Object.keys(resultado.fields) : [];
+      status.textContent = campos.length
+        ? "Revisa estos campos: " +
+          campos
+            .map(
+              (campo) =>
+                ETIQUETAS_CAMPOS[campo as keyof typeof ETIQUETAS_CAMPOS] ?? campo,
+            )
+            .join(", ") +
+          "."
+        : resultado.mensaje ||
+          "No pudimos validar tus datos. Revísalos antes de volver a enviar.";
+    } else if (resultado.estado === "concurrente") {
+      status.textContent = "Ya hay un envío en curso. Espera a que termine.";
+    } else {
+      status.textContent = mensajeErrorComun(resultado);
+    }
+
     mostrarCarga(submit, false, "Enviar formulario");
     status.focus();
   });

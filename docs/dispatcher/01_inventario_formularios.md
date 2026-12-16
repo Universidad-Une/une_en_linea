@@ -1,14 +1,14 @@
 # Inventario de formularios — UNE en Línea
 
-**Documento:** Fase 1 — Descubrimiento y auditoría
-**Estado:** Pendiente de revisión y aprobación (no autoriza implementación)
+**Documento:** Fase 1 — Descubrimiento y auditoría (conciliado con el CSV)
+**Estado:** Inventario aprobado; IDs definitivos confirmados
 **Fecha:** 2026-12-15
 **Repositorio:** `une_en_linea` (Astro 5.17.1 + servidor Node propio en `server/`)
 **Dominio de producción:** `une-enlinea.com`
 **Rama de trabajo:** `migracion_receptor_formularios`
-**Documentos de referencia:** `Plan_Ejecucion_Dispatcher_Formularios_UNE.md` (operativo), `dispatcher-formularios-une.md` (rector, pendiente en el repositorio)
+**Documentos de referencia:** `Plan_Ejecucion_Dispatcher_Formularios_UNE.md` (operativo), `dispatcher-formularios-une.md` (rector, pendiente en el repositorio), `dispatcher_piloto.md` (matriz de contratos y adaptación local)
 
-> Auditoría de solo lectura. No se modificó código de envío. Los `form_id` son **propuestas** y no están aprobados. No se incluyen credenciales, datos reales ni tokens.
+> Auditoría conciliada con `formularios_une_en_linea.csv`: los **24 `form_id` del CSV son definitivos** y `form_home` se conserva solo como valor de procedencia (`origenFormulario`). No se incluyen credenciales, datos reales ni tokens.
 
 ## 0. Resumen
 
@@ -16,7 +16,7 @@
 
 No existe aún código de integración con el dispatcher en este repositorio. Los formularios de captación envían a una API del mismo origen y el servidor Node hace la entrega posterior.
 
-Flujo actual:
+Flujo legado previo a la adaptación (se conserva reservado para retiro controlado):
 
 1. Navegador → `POST /api/forms/inscripcion` (mismo origen).
 2. `server/api.mjs` valida (`server/validacion.mjs`), aplica rate limit y encola el envío en SQLite (`server/schema.sql`, `server/cola.mjs`).
@@ -25,13 +25,13 @@ Flujo actual:
 
 En desarrollo, `astro.config.mjs` proxya `/api/forms/inscripcion` a `http://127.0.0.1:${API_PORT || 4322}`; en producción se resuelve con el servidor Node detrás de nginx.
 
-Se detectaron **3 bloques candidatos a migración** (inscripción, solicitud de información y CTA compartido), con **24 ubicaciones** en total. La encuesta de egresados 2026 queda fuera de alcance.
+Se detectaron **3 bloques a migración** (inscripción, solicitud de información y CTA compartido), con **24 ubicaciones** en total y **24 `form_id` definitivos** (uno por ubicación, según el CSV). La encuesta de egresados 2026 queda fuera de alcance.
 
 ## 1. Formularios candidatos a migración
 
 ### 1.1 Formularios principales
 
-| form_id propuesto | Sitio/dominio | Ruta y componente (archivo) | Páginas/variantes donde aparece | Campos enviados (`fields`) | Valores fijos | Destino actual / intermediarios | Éxito, error y redirección | Estado | Observaciones |
+| form_id definitivo | Sitio/dominio | Ruta y componente (archivo) | Páginas/variantes donde aparece | Campos enviados (`fields`) | Valores fijos | Destino actual / intermediarios | Éxito, error y redirección | Estado | Observaciones |
 |---|---|---|---|---|---|---|---|---|---|
 | `une_en_linea_inscripcion` | une-enlinea.com | `src/components/inscripcion/Form.astro` | `src/pages/formulario-inscripcion.astro` (`<Form />`) | `origenFormulario`, `rutaProcedencia`, `nombres`, `programaAcademico`, `telefonoContacto`, `correo`, `edad`, `mediosSeleccionados[]` | `origenFormulario` = `inscripcion` (prop `variant` por defecto); `rutaProcedencia` = ruta actual | `/api/forms/inscripcion` → SQLite → worker → Apps Script → Google Forms | ok (`response.ok && result.success===true`)→`/contacto/gracias`; error→mensaje en `#estado-inscripcion`; timeout 35 s | Activo | `compromiso` es validación local y **no se envía**. |
 | `une_en_linea_contacto_solicitar_informacion` | une-enlinea.com | `src/components/inscripcion/Form.astro` | `src/pages/contacto/solicitarinformacion.astro` (`<Form variant="contacto" />`) | ídem | `origenFormulario` = `contacto` | ídem | ídem | Activo | Instancia de `Form.astro` con prop `variant="contacto"`; los campos son los mismos. |
@@ -40,7 +40,32 @@ Se detectaron **3 bloques candidatos a migración** (inscripción, solicitud de 
 
 `src/components/sections/shared/GeneralCTA.astro` recibe `formSource` (por defecto `"form_home"`) y `programa` (opcional). Envía `origenFormulario`, `rutaProcedencia`, `nombres`, `programaAcademico`, `telefonoContacto`, `correo`, `edad` y `mediosSeleccionados[]` (la opción `__otro__` se sustituye por el texto capturado). Destino: `POST /api/forms/inscripcion` → SQLite → worker → Apps Script → Google Forms. Éxito: mensaje de confirmación y redirección a `/contacto/gracias/?source=${formSource}`; 400 con `fields` → mensaje de campos; 429 → aviso; otros errores/timeout/sin conexión → mensaje y reintento por WhatsApp (`3380000801`); `AbortSignal.timeout`.
 
-**Decisión:** migrar las 22 instancias como un solo bloque, con `une_en_linea_cta` como `form_id` propuesto. Al activar la migración del componente compartido, todas sus instancias seguirán el mismo flujo y conservarán `rutaProcedencia` para identificar la página de cada envío. Actualmente ninguna página pasa `formSource` ni `programa`: todas envían `origenFormulario: "form_home"`, y el programa preseleccionado depende de `programaPorPagina`.
+**Decisión aprobada:** cada una de las 22 instancias tiene su propio `form_id` definitivo, tomado del CSV (ver matriz completa en `dispatcher_piloto.md`). El componente compartido conserva `formSource = "form_home"` como valor de procedencia (`origenFormulario`), independiente del `form_id`, y `rutaProcedencia` identifica la página real de cada envío. Actualmente ninguna página pasa `formSource` ni `programa`: todas envían `origenFormulario: "form_home"`, y el programa preseleccionado depende de `programaPorPagina`.
+
+| Página | `form_id` definitivo |
+|---|---|
+| `src/pages/index.astro` | `une_en_linea_cta_home` |
+| `src/pages/acerca/admisiones.astro` | `une_en_linea_cta_admisiones` |
+| `src/pages/acerca/apoyos.astro` | `une_en_linea_cta_apoyos` |
+| `src/pages/acerca/modelo-educativo.astro` | `une_en_linea_cta_modelo_educativo` |
+| `src/pages/acerca/plataforma.astro` | `une_en_linea_cta_plataforma` |
+| `src/pages/acerca/preguntasfrecuentes.astro` | `une_en_linea_cta_preguntas_frecuentes` |
+| `src/pages/oferta-academica/bachillerato.astro` | `une_en_linea_cta_bachillerato` |
+| `src/pages/oferta-academica/licenciaturas/administracion.astro` | `une_en_linea_cta_lic_administracion` |
+| `src/pages/oferta-academica/licenciaturas/administracion_sistemas_informacion.astro` | `une_en_linea_cta_lic_administracion_sistemas_informacion` |
+| `src/pages/oferta-academica/licenciaturas/comercio_y_negocios_globales.astro` | `une_en_linea_cta_lic_comercio_y_negocios_globales` |
+| `src/pages/oferta-academica/licenciaturas/comunicacion.astro` | `une_en_linea_cta_lic_comunicacion` |
+| `src/pages/oferta-academica/licenciaturas/contaduria.astro` | `une_en_linea_cta_lic_contaduria` |
+| `src/pages/oferta-academica/licenciaturas/derecho.astro` | `une_en_linea_cta_lic_derecho` |
+| `src/pages/oferta-academica/licenciaturas/diseno_grafico.astro` | `une_en_linea_cta_lic_diseno_grafico` |
+| `src/pages/oferta-academica/licenciaturas/educacion.astro` | `une_en_linea_cta_lic_educacion` |
+| `src/pages/oferta-academica/licenciaturas/ingenieria_desarrollo_sistemas_digitales.astro` | `une_en_linea_cta_lic_ingenieria_desarrollo_sistemas_digitales` |
+| `src/pages/oferta-academica/licenciaturas/ingenieria_industrial.astro` | `une_en_linea_cta_lic_ingenieria_industrial` |
+| `src/pages/oferta-academica/licenciaturas/mercadotecnia.astro` | `une_en_linea_cta_lic_mercadotecnia` |
+| `src/pages/oferta-academica/licenciaturas/psicologia.astro` | `une_en_linea_cta_lic_psicologia` |
+| `src/pages/oferta-academica/maestrias/maestria_administracion_negocios.astro` | `une_en_linea_cta_maestria_administracion_negocios` |
+| `src/pages/oferta-academica/maestrias/maestria_educacion.astro` | `une_en_linea_cta_maestria_educacion` |
+| `src/pages/oferta-academica/maestrias/maestria_mercadotecnia_digital.astro` | `une_en_linea_cta_maestria_mercadotecnia_digital` |
 
 | Página | `programaAcademico` preseleccionado |
 |---|---|
@@ -67,7 +92,13 @@ Se detectaron **3 bloques candidatos a migración** (inscripción, solicitud de 
 | `src/pages/oferta-academica/maestrias/maestria_educacion.astro` | Maestria en educacion |
 | `src/pages/oferta-academica/maestrias/maestria_mercadotecnia_digital.astro` | — (sin mapeo en `programaPorPagina`) |
 
-### 1.3 Caso especial en alcance — API propia y worker con destino a Sheets
+### 1.3 Inconsistencias del catálogo académico (documentadas, sin cambios)
+
+- `programaPorPagina` en `GeneralCTA.astro` mapea 14 de las 16 rutas académicas. Faltan `ingenieria_desarrollo_sistemas_digitales` y `maestria_mercadotecnia_digital`, por lo que en esas páginas `programaAcademico` inicia vacío y la persona debe elegir una opción del selector.
+- `CAMPOS_INSCRIPCION` (`server/validacion.mjs`) tampoco contiene opciones para esas dos carreras. Por lo tanto, no existen hoy valores válidos para preseleccionarlas ni para enviarlas a Google Forms.
+- **Decisión:** esta migración no modifica el catálogo, las opciones, las validaciones ni las páginas. La brecha es previa al dispatcher y queda documentada para revisión de producto/catálogo académico en un cambio separado. Ambas páginas envían el mismo esquema de `fields` y conservan su `form_id` definitivo.
+
+### 1.4 Caso especial en alcance — API propia y worker con destino a Sheets
 
 Las **24 ubicaciones** de los tres bloques candidatos realizan un `POST /api/forms/inscripcion`. Comparten la API propia, SQLite y el worker; esta cadena de entrega se incluye en la migración sin añadir otro registro al CSV.
 
@@ -83,11 +114,11 @@ No se detectaron enlaces a Google Forms ni envíos directos del navegador a Apps
 
 ## 3. Dominios y subdominios
 
-- **Producción:** `une-enlinea.com` (sitio estático + `/api/forms/inscripcion` en el mismo origen vía nginx).
-- **Preview:** `preview.une-enlinea.com` (confirmar configuración de API/worker en el entorno).
-- **Destinos de servicios:** Google Apps Script (`script.google.com`, solo desde el servidor), Google Forms (destino final vía Apps Script) y `PUBLIC_SPARK_API_URL` (encuestas).
-- **Entorno local:** proxy de Vite `/api/forms/inscripcion` → `http://127.0.0.1:${API_PORT || 4322}`.
-- No existe `PUBLIC_DISPATCHER_URL` en `.env.example` ni en la configuración.
+- **Producción:** `une-enlinea.com` (sitio estático; el flujo legado `/api/forms/inscripcion` se conserva reservado para retiro controlado).
+- **Preview:** `preview.une-enlinea.com` (CORS del dispatcher pendiente de configurar en el plan de integración).
+- **Destinos de servicios:** dispatcher por configurar (`PUBLIC_DISPATCHER_URL`), Google Apps Script/Forms del flujo legado reservado, y `PUBLIC_SPARK_API_URL` (encuestas).
+- **Entorno local:** proxy de Vite `/api/forms/inscripcion` → `http://127.0.0.1:${API_PORT || 4322}` (solo flujo legado; los formularios migrados ya no lo usan).
+- `PUBLIC_DISPATCHER_URL` está documentada en `.env.example` y se inyecta en el build del sitio. Sin valor, los formularios bloquean el envío sin fallback.
 
 ## 4. Componentes reutilizados e instancias
 
@@ -96,25 +127,32 @@ No se detectaron enlaces a Google Forms ni envíos directos del navegador a Apps
 - Backend reutilizado por ambos formularios: `server/api.mjs`, `server/validacion.mjs`, `server/cola.mjs`, `server/worker.mjs`, `server/entrega.mjs`, `server/db.mjs`, `server/schema.sql`, `server/apps-script/recibir-inscripcion.js`.
 - `src/pages/encuestas/` — flujo de encuesta independiente (`_flujo.ts`, `_envio.ts`).
 
-## 5. Destinos e intermediarios detectados
+## 5. Destinos e intermediarios
 
-- `POST /api/forms/inscripcion` — API propia (`server/api.mjs`); todos los formularios en alcance.
-- SQLite (`SQLITE_DB_PATH`, `server/schema.sql`) — cola persistente; genera un `requestId` por solicitud aceptada y lo conserva en los reintentos del worker.
-- Google Apps Script (`GOOGLE_FORMS_SCRIPT_URL`, secreto `GOOGLE_FORMS_SHARED_SECRET`) — `server/worker.mjs` entrega `{ secret, requestId, data }`; Apps Script deduplica por `requestId` y escribe a Google Forms.
-- `${PUBLIC_SPARK_API_URL}/surveys/public/egresados-2026/responses` — encuesta de egresados (fuera de alcance).
-- `wa.me/3380000801` y enlaces `mailto:` — fallback/enlaces, no envíos de formulario.
+**Flujo activo de los formularios migrados:** navegador → `POST ${PUBLIC_DISPATCHER_URL}/v1/submissions` → dispatcher. La sección 1 describe el estado histórico previo a la adaptación.
 
-## 6. Dudas, bloqueos y riesgos
+- **Flujo legado (reservado, fuera del camino de nuevas solicitudes):** `POST /api/forms/inscripcion` (`server/api.mjs`) → SQLite (`SQLITE_DB_PATH`) → `server/worker.mjs` → Apps Script (`GOOGLE_FORMS_SCRIPT_URL`, `GOOGLE_FORMS_SHARED_SECRET`) → Google Forms/Sheets. Se conservan código, datos históricos, trabajos pendientes y servicios para el retiro controlado; no se borró ni detuvo nada.
+- `${PUBLIC_SPARK_API_URL}/surveys/public/egresados-2026/responses` — encuesta de egresados (fuera de alcance, sin cambios).
+- `wa.me/3380000801` y enlaces `mailto:` — enlaces de contacto manual, no envíos de formulario. El CTA conserva un enlace manual a WhatsApp sin precargar datos.
 
-1. **Procedencia del CTA compartido.** Al migrar el bloque, verificar desde páginas distintas que todos los envíos utilicen el mismo `form_id` y que `rutaProcedencia` conserve la ruta real de cada página.
-2. **Transición del flujo con API propia y worker.** Definir dónde se integra el dispatcher y si Sheets seguirá recibiendo una copia. Antes del corte, verificar la hoja vinculada y definir cómo completar las solicitudes que queden en SQLite. Preservar el `requestId` de cada trabajo en los reintentos y acordar su uso como `idempotency_key` si el worker envía al dispatcher.
-3. **Contrato de éxito del cliente.** `Form.astro` y `GeneralCTA.astro` exigen `response.ok && result.success === true` para considerar éxito; un `202` con otro body se trataría como error. Confirmar el body del dispatcher o adaptar los clientes en la iteración correspondiente.
-4. **Entorno y documentación pendiente.** Falta el documento rector `dispatcher-formularios-une.md`; no hay `PUBLIC_DISPATCHER_URL`, ni confirmación de URL, registro de formularios o CORS del dispatcher. El servidor Node/worker necesita variables y despliegue propios que deben considerarse en la migración.
-5. **Payload compartido y `compromiso`.** `Form.astro` y `GeneralCTA.astro` envían los mismos campos a la API; cambian los valores de origen y procedencia. `compromiso` solo se valida en el navegador en `Form.astro`. Confirmar el mapeo de `fields` y si `compromiso` debe persistirse durante la migración.
-6. **Programas sin preselección.** `programaPorPagina` no incluye `ingenieria_desarrollo_sistemas_digitales` ni `maestria_mercadotecnia_digital`; en esas páginas el campo `programaAcademico` queda vacío inicialmente. Revisar si es un hueco funcional a corregir al migrar.
-7. **Encuesta de egresados.** Usa Spark API con `submission_id` y `version`; queda fuera del dispatcher de formularios salvo indicación contraria del producto.
-8. **Alcance de la inscripción.** El plan operativo contemplaba "deshabilitar" inscripción/visitas; por decisión del cliente la inscripción **se migra** al dispatcher global. Este inventario sustituye ese criterio previo para UNE en Línea.
+## 6. Decisiones aprobadas y pendientes
+
+**Decisiones aprobadas:**
+
+1. **IDs definitivos:** los **24 `form_id` del CSV** son la referencia definitiva. `form_home` se conserva como `origenFormulario` (procedencia), separado del `form_id`.
+2. **Inscripción:** se integra bajo el mismo contrato; su deshabilitación temporal se gestiona desde el dispatcher (por ejemplo, HTTP `503`) y el cliente muestra indisponibilidad sin fallback ni envío alternativo.
+3. **Catálogo académico:** las inconsistencias de preselección se documentan en la sección 1.3 y no se corrige el catálogo en esta migración.
+4. **Campos y normalizaciones:** se conservan los ocho campos y las validaciones existentes (`validarInscripcion`), incluido el reemplazo de «Otro» por su texto. `compromiso` sigue siendo validación local del navegador y no se envía, igual que antes.
+5. **Resultados inciertos:** se conserva la clave de idempotencia y el contenido original del envío; un reintento reenvía exactamente ese contenido. Solo un rechazo definitivo (`400`) permite corregir y usar una clave nueva.
+
+**Pendientes para el plan de integración (fuera de esta adaptación local):**
+
+- Documento rector `dispatcher-formularios-une.md` (no está en el repositorio; el contrato del cliente se tomó del plan v0.5 y se detalla en `dispatcher_piloto.md`).
+- URL real del dispatcher por entorno, orígenes CORS autorizados, registro de formularios y persistencia/deduplicación reales.
+- Inyección de `PUBLIC_DISPATCHER_URL` durante el build de despliegue (`deploy.sh` excluye `.env*` y solo exporta `SITE_NOINDEX`).
+- Contrato del adaptador Apps Script/Forms/Sheets y convivencia/corte hacia Saeko.
+- Estrategia de drenaje de colas pendientes e históricos de SQLite y retiro controlado del backend legado.
 
 ---
 
-**Criterio de salida de Fase 1:** este inventario debe revisarse y aprobarse antes de definir `form_id` definitivos e implementar. No se migró ningún envío.
+**Estado de Fase 1:** inventario conciliado y aprobado. La adaptación local se documenta en `dispatcher_piloto.md`.

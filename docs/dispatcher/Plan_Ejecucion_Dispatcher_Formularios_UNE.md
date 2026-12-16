@@ -1,139 +1,127 @@
-# Plan de ejecución — Dispatcher de formularios UNE
+# Plan de ejecución — Dispatcher | UNE en Línea
 
-**Estado:** Propuesta operativa v0.1  
-**Documento rector:** `dispatcher-formularios-une.md`  
-**Estrategia:** ejecución incremental por sitio y repositorio; sin migración masiva simultánea.
+**Versión:** 0.5  
+**Estado:** pendiente de ejecución  
+**Rama de trabajo:** independiente (`migracion_receptor_formularios`)  
+**Contrato técnico:** `dispatcher-formularios-une.md`
 
-## 1. Objetivo y alcance
+## Objetivo
 
-Migrar progresivamente los formularios que generan leads desde su integración actual hacia `POST /v1/submissions` del dispatcher. El dispatcher guardará primero cada solicitud y, en la configuración inicial `ODOO`, entregará posteriormente el lead a la integración existente de Odoo. La integración con Saeko queda fuera de esta fase.
+Adaptar los formularios de UNE en Línea para que envíen exclusivamente al dispatcher. Completar la implementación y validación local sin configurar ni desplegar el servicio del dispatcher.
 
-Sitios previstos, en orden operativo propuesto:
+## Alcance
 
-1. UNE — sitio principal.
-2. UNE en Línea — sitio correspondiente.
-3. Landings de licenciaturas — incluyendo las diferentes páginas, modalidades y componentes reutilizados.
+| Grupo | IDs previstos | Acción |
+|---|---:|---|
+| Formulario de inscripción | 1 | Integrar; confirmar disponibilidad final |
+| Solicitud de información | 1 | Integrar |
+| CTA institucionales | 6 | Integrar |
+| CTA bachillerato | 1 | Integrar |
+| CTA licenciaturas | 12 | Integrar |
+| CTA maestrías | 3 | Integrar |
+| Encuesta de egresados | 1 | Excluir; conservar integración con Spark |
 
-Cada sitio se considera una **iteración autónoma**: inventario, aprobación del inventario, implementación, preview, validación y despliegue. No propagar automáticamente cambios de una iteración a otra.
+**24 IDs activos previstos y 1 excluido.** Confirmar el inventario contra el código antes de implementar. Mantener los identificadores existentes; no renombrarlos sin aprobación.
 
-## 2. Reglas para los agentes
+## Reglas de ejecución
 
-1. **El primer paso siempre es auditar el repositorio completo del sitio seleccionado** e identificar *todos* los formularios y mecanismos que transmitan información: `<form>`, handlers `submit`, `fetch`, `axios`, `XMLHttpRequest`, `FormData`, acciones de Astro, endpoints internos, scripts de terceros, modales, CTA, integraciones con Apps Script y componentes reutilizados.
-2. **No editar código durante la auditoría.** Entregar el inventario y el mapa de flujos antes de proponer cambios.
-3. No asumir que todo envío genera leads ni que todos usan `createleads`: clasificar por finalidad y destino. Conservar fuera de la migración los envíos no pertenecientes al alcance, documentando su razón.
-4. Registrar rutas de archivo y componentes concretos, páginas donde aparecen, campos efectivos del payload, valores predeterminados, validaciones, destinos actuales, comportamiento de error y redirección.
-5. Si un componente se reutiliza con distintos `formSource`, distinguir cada origen funcional y asignar un `form_id` único y estable cuando corresponda. No deducir unicidad solo del nombre del archivo.
-6. **Solicitar revisión del inventario y de los identificadores antes de implementar.** Los IDs deben ser consistentes con el registro de formularios del dispatcher.
-7. Migrar sobre una rama específica, sin reestructuras visuales ni cambios funcionales no vinculados al envío.
-8. Un `202 Accepted` confirma recepción persistida, **no entrega completada al CRM**. No presentar éxito por otros códigos.
-9. No incluir credenciales, datos reales de contacto, tokens ni registros personales en documentos, commits o evidencia de pruebas.
-10. Registrar hallazgos no documentados y bloqueos; no inventar contratos de API ni configuraciones del dispatcher.
+- Ejecutar las fases en orden. Iniciar con una auditoría de solo lectura; presentar hallazgos y esperar aprobación antes de modificar código.
+- Trabajar únicamente en el repositorio de UNE en Línea, sin modificar producción ni otros proyectos.
+- Utilizar el dispatcher como receptor exclusivo. Eliminar de los formularios migrados cualquier envío directo, paralelo o de respaldo a endpoints anteriores, CRM, Apps Script o Forms.
+- Configurar la URL mediante `PUBLIC_DISPATCHER_URL`; no introducir flags, selecciones de destino ni fallback al flujo anterior. Ante configuración incorrecta, bloquear el envío y mostrar error recuperable.
+- Centralizar la comunicación en un helper común. Utilizar `POST /v1/submissions` con `Content-Type: application/json` y el envelope `form_id`, `idempotency_key`, `fields`.
+- Preservar los datos efectivos, validaciones, experiencia del usuario y eventos de analítica. No introducir cambios ajenos a la integración, UTM nuevas ni lógica específica de Saeko.
+- Generar un UUID por instancia de formulario, fuera del submit; reutilizarlo en reintentos equivalentes, incluso ante resultados ambiguos. Bloquear envíos concurrentes.
+- Confirmar recepción y redirigir a éxito únicamente con HTTP `202`. Ante errores, conservar datos y permitir recuperar/reintentar; WhatsApp solo como contacto manual.
+- Utilizar datos ficticios. No incluir información personal, credenciales ni tokens en código, commits o evidencias.
 
-## 3. Ciclo de ejecución por sitio
+## Arquitectura objetivo (contexto de diseño, no tareas de integración)
 
-### Fase 1 — Descubrimiento y auditoría (obligatoria, sin modificaciones)
+```text
+Formulario -> Dispatcher -> PostgreSQL -> HTTP 202
+                     |
+                     +-> Entrega asíncrona al destino configurado
+```
 
-- Confirmar repositorio, framework, dominio de producción y dominios de preview.
-- Buscar todos los puntos de captura/envío y seguir sus llamadas hasta el destino real, incluyendo intermediarios internos.
-- Identificar instancias compartidas, formularios condicionales y variantes por ruta, carrera, modalidad o CTA.
-- Documentar para cada formulario campos enviados, campos fijos, campos opcionales, transformación de datos, validación, destino, éxito/error, WhatsApp y página de gracias.
-- Marcar estado: `Activo`, `Deshabilitar` (visita e inscripción, si existen), `Fuera de alcance` o `Por confirmar`.
-- Revisar si Apps Script u otro servicio externo forma parte del flujo; describirlo sin asumir que debe eliminarse.
+| Etapa | Destino de entrega (gestionado por el dispatcher) |
+|---|---|
+| Inicial | Apps Script → Google Forms/Sheets |
+| Convivencia | Apps Script → Google Forms/Sheets + Saeko |
+| Definitiva | Saeko exclusivamente, tras validación de estabilidad y corte autorizado |
 
-**Entregable:** `docs/dispatcher/01_inventario_formularios.md` con la tabla del apartado 4 y un resumen de dependencias.
+La persistencia en PostgreSQL es independiente de la entrega a los destinos. Durante la convivencia, cada destino requiere estados, confirmación y reintentos independientes. No reenviar a un destino que ya confirmó su entrega. El sitio no decide la etapa ni participa en el enrutamiento. La arquitectura y la transición de destinos aquí descritas son contexto para implementar el cliente; no autorizan configurar, validar ni desplegar el servicio real.
 
-**Criterio de salida:** inventario revisado; no quedan formularios de envío conocidos sin clasificación.
+## Fase 1 — Auditoría y delimitación
 
-### Fase 2 — Contrato y preparación
+- Localizar todos los formularios, CTA, modales, handlers y mecanismos de envío de información. Identificar rutas, componentes, variantes, IDs, payloads, campos fijos, validaciones, destinos y comportamiento de éxito/error.
+- Revisar `src/components/inscripcion/Form.astro` (variantes inscripción y contacto) y `src/components/sections/shared/GeneralCTA.astro` (todas las páginas institucionales y de oferta académica). Comprobar los programas preseleccionados y distinguir los orígenes que comparten `formSource`.
+- Trazar el flujo existente: `/api/forms/inscripcion` → SQLite → worker → Apps Script → Google Forms/Sheets. Identificar transformaciones, persistencia, estados de cola, reintentos, consumidores y dependencias compartidas.
+- Verificar el flujo de la encuesta de egresados (Spark API) y cualquier otra integración fuera de alcance.
+- Identificar los orígenes de preview y producción. Clasificar cada formulario: migrar, deshabilitar, fuera de alcance o por confirmar.
 
-- Definir `form_id` único y persistente por origen funcional; reutilizar `formSource` únicamente si es realmente único.
-- Entregar al responsable del dispatcher la lista de formularios y esquemas de `fields`, y lista de orígenes autorizados (producción y preview).
-- Acordar qué formularios quedan habilitados o deshabilitados.
-- Confirmar URL del dispatcher y disponibilidad real de preview; usar `PUBLIC_DISPATCHER_URL` si se mantiene la propuesta del documento.
-- Verificar compatibilidad de CORS, contrato y validaciones del dispatcher antes de probar integración.
+**Entregable:** `docs/dispatcher/01_inventario_formularios.md`, con inventario y mapa del flujo existente.
 
-**Entregable:** inventario aprobado, mapeo de IDs, lista de dominios y dependencias externas.
+**Criterio de salida:** inventario completo revisado; dudas registradas. Detenerse para aprobación antes de implementar.
 
-**Criterio de salida:** formularios registrados y entorno de pruebas disponible o, en su defecto, bloqueo explícito documentado.
+## Fase 2 — Preparación del contrato y transición
 
-### Fase 3 — Implementación aislada
+- Confirmar los `form_id` y esquemas de `fields`, incluidos los campos de inscripción. Mantener programas, modalidades, valores fijos y transformaciones necesarias.
+- Determinar qué transformaciones ocurren en el servidor actual y cuáles deberán resolverse en el dispatcher. No trasladar al cliente reglas de entrega a destinos.
+- Confirmar si inscripción debe quedar habilitada o deshabilitada temporalmente; preparar la integración en ambos casos.
+- Delimitar el retiro del endpoint, SQLite y worker del flujo de nuevas solicitudes. Identificar datos históricos, cola pendiente, recursos compartidos y dependencias de Google Forms/Sheets.
+- Preparar el contrato del destino Apps Script/Forms para que el dispatcher pueda mantener la entrega vigente cuando se habilite. Documentar los pendientes del backend y de Saeko sin bloquear la adaptación local si el contrato del cliente está definido.
 
-- Crear una rama específica, por ejemplo `feat/dispatcher-formularios`.
-- Mantener el objeto de datos original dentro de `fields`, sin renombrar ni eliminar campos existentes.
-- Enviar `form_id`, `idempotency_key` y `fields` mediante `POST ${PUBLIC_DISPATCHER_URL}/v1/submissions`.
-- Generar una clave por instancia de formulario y **reutilizarla** para doble clic o reintentos de la misma intención de registro; no crearla dentro de cada `submit`.
-- Tras un envío confirmado, generar una clave nueva solo si se inicia efectivamente un registro distinto. Preservar la clave ante errores o respuestas ambiguas.
-- Conservar validaciones, UX, estados de carga y redirecciones; mostrar confirmación únicamente con HTTP `202`.
-- Tratar `400`, `429`, `500`, `503`, errores CORS, timeout y respuestas no JSON; preservar el recurso existente de WhatsApp cuando aplique.
-- No cambiar aún los destinatarios a Saeko ni introducir UTM fuera del alcance acordado.
+**Criterio de salida:** contratos y transición delimitados; ninguna dependencia crítica sin identificar.
 
-**Entregable:** cambios acotados en rama, lista de archivos modificados y correspondencia contra inventario.
+## Fase 3 — Implementación aislada
 
-**Criterio de salida:** cada formulario dentro de alcance tiene el nuevo contrato de envío sin regresiones locales identificadas.
+- Crear la rama independiente e implementar el helper común con URL configurable, idempotencia, bloqueo de envíos, timeout y manejo uniforme de errores.
+- Integrar las variantes inscripción/contacto y los CTA de acuerdo con el inventario aprobado.
+- Retirar el camino de envío anterior de los formularios migrados: ninguna nueva solicitud debe persistir o encolarse en SQLite, activar el worker ni llegar a Apps Script desde el sitio. Si se demuestra indispensable un endpoint intermediario, solicitar aprobación para un proxy transparente que no almacene, enrute ni confirme localmente.
+- Conservar los datos históricos, los trabajos pendientes y los recursos compartidos. No borrar bases de datos, cancelar colas ni detener servicios de producción. Dejar documentado qué código o recursos se reservan para el retiro controlado.
+- Mantener intacta la encuesta de egresados y las demás integraciones excluidas.
 
-### Fase 4 — Pruebas de preview
+**Criterio de salida:** todos los formularios en alcance utilizan exclusivamente el dispatcher, sin fallback ni persistencia paralela local.
 
-- Integrar la rama de trabajo a la rama de preview **cuando el dispatcher esté disponible en ese entorno**.
-- Probar todos los formularios activos, incluidas variantes y modales, con datos ficticios identificables.
-- Confirmar respuesta `202`, almacenamiento en dispatcher y **entrega final a Odoo** como verificaciones separadas.
-- Verificar doble clic, reintento con misma clave y ausencia de duplicados; revisar también el procesamiento diferido para evitar duplicaciones en CRM.
-- Simular errores de validación, servicio indisponible, desconexión, CORS y límite de frecuencia según los medios disponibles.
-- Validar comportamiento de formularios de visita/inscripción deshabilitados y páginas de gracias.
-- Revisar que los dominios de preview estén autorizados.
+## Fase 3.1 — Validación técnica local
 
-**Entregable:** `docs/dispatcher/02_validacion_preview.md`, con casos, resultado y evidencias no sensibles.
+Ejecutar build, verificaciones del proyecto y pruebas automatizadas (Playwright o equivalente). Interceptar el endpoint del dispatcher exclusivamente en pruebas; no simular éxito en el código de aplicación.
 
-**Criterio de salida:** casos críticos superados; fallas o limitaciones documentadas y aceptadas antes del despliegue.
+| Caso | Resultado esperado |
+|---|---|
+| Build y cobertura de IDs | Compilación correcta; todas las rutas y variantes inventariadas verificadas |
+| Petición saliente | POST correcto con JSON, UUID, ID y payload íntegro |
+| HTTP 202 | Confirmación, redirección y evento de conversión cuando aplique |
+| HTTP 200 u otro resultado no 202 | No se confirma ni redirige a éxito |
+| HTTP 400, 429, 500, 503, 404, 502/504; HTML no JSON | Error controlado; datos conservados |
+| Timeout, fallo de red o CORS simulado | Error recuperable; reutilización de UUID en el reintento |
+| Doble clic y recarga | Una solicitud en curso por instancia; nueva clave al recargar |
+| URL o ID ausente | Envío bloqueado; sin petición a otros destinos |
+| Inscripción deshabilitada (503 simulado) | Mensaje de indisponibilidad; sin envío alternativo |
+| Exclusividad en éxito y error | Cero peticiones al flujo anterior y cero nuevas escrituras/encolados locales |
+| Flujos fuera de alcance | Sin regresiones |
 
-### Fase 5 — Despliegue y cierre de iteración
+Comprobar el contrato y la cobertura de cada ID; probar los casos de error por lógica compartida y las particularidades de inscripción y contacto. Registrar los comandos ejecutados, resultados efectivos y limitaciones.
 
-- Merge a `main` solo después de validar la ruta completa con configuración `ODOO`.
-- Comprobar funcionamiento real en el dominio del sitio y verificar recepción y entrega de leads de prueba controlados.
-- Mantener preparado un rollback de la rama/cambio específico; evitar que un fallo del dispatcher deje el sitio sin mecanismo de recuperación.
-- Cerrar inventario con estado final y registrar fecha, commit/PR, dominios, responsables, excepciones y resultados.
-- Pasar al siguiente sitio; **repetir desde Fase 1**, aunque se reutilicen patrones o utilidades de código.
+**Entregable:** `docs/dispatcher/02_validacion_local.md`.
 
-**Entregable:** `docs/dispatcher/03_cierre_migracion.md`.
+**Criterio de salida:** pruebas locales críticas aprobadas, sin regresiones ni fallback. Los mocks no acreditan persistencia, CORS, deduplicación ni entrega reales.
 
-## 4. Plantilla obligatoria del inventario
+## Fase 4 — Cierre técnico local
 
-| form_id propuesto | Sitio/dominio | Ruta y componente (archivo) | Páginas/variantes donde aparece | Campos enviados (`fields`) | Valores fijos | Destino actual / intermediarios | Éxito, error y redirección | Estado | Observaciones |
-|---|---|---|---|---|---|---|---|---|---|
-| Por auditar | Por auditar | Por auditar | Por auditar | Por auditar | Por auditar | Por auditar | Por auditar | Por confirmar | Sin suposiciones |
+- Revisar el diff, el inventario y los resultados efectivos de build y pruebas. Registrar cualquier bloqueo o pendiente sin marcarlo como resuelto.
+- Preparar los cambios en la rama independiente. Subir únicamente esa rama al remoto si el usuario autoriza expresamente el push; en caso contrario, dejarla preparada y reportar su estado.
+- Si se cumplen los criterios de aceptación, informar: **adaptación técnica validada localmente — pendiente de integración con el dispatcher**.
+- Detener la ejecución al concluir esta fase y entregar un resumen de los cambios, pruebas y decisiones pendientes.
 
-Agregar al final del inventario:
+## Límites de ejecución (obligatorios)
 
-- Lista de **dominios y subdominios** de producción/preview que originan solicitudes.
-- Lista de **componentes reutilizados** y sus instancias (`formSource` o equivalente).
-- Lista de **destinos e intermediarios** detectados (`createleads`, Apps Script, endpoints propios, otros).
-- Lista de **formulario(s) fuera de alcance** y razón de exclusión.
-- **Dudas/bloqueos** para resolver antes de implementar.
+Este plan autoriza únicamente la auditoría, preparación del contrato, adaptación local, validación simulada y cierre técnico de una rama independiente. Las siguientes actividades están **fuera de alcance y no constituyen tareas pendientes de este plan**:
 
-## 5. Particularidades a revisar por sitio
+- Configuración, implementación o despliegue del servicio real del dispatcher (Fastify, PostgreSQL, PM2, Nginx, DNS y CORS real).
+- Registro de formularios en el servicio real, pruebas de persistencia, deduplicación o entrega real a Apps Script/Forms o Saeko.
+- Fusión a preview, main u otras ramas de despliegue; cualquier intervención en producción.
+- Drenaje o migración de colas reales, modificación o eliminación de registros históricos, detención de workers o retiro de infraestructura existente.
+- Activación de la convivencia de destinos o corte definitivo a Saeko.
 
-### UNE principal
-
-Auditar todos los formularios del sitio, incluidos los que aparezcan en páginas internas, encabezados, pie de página, modales o componentes compartidos. Confirmar en el código si realmente envían a `intranet/api/createleads`; no darlo por hecho solo por la guía.
-
-### UNE en Línea
-
-Revisar rutas y componentes propios, formularios de consulta y variantes de oferta académica. Comprobar el uso y la procedencia de los valores fijos y de los campos de origen. No alterar el flujo de éxito ni la página de gracias que exista en este repositorio.
-
-### Landings de licenciaturas
-
-Revisar las instancias por licenciatura, modalidad, CTA, modal y descarga. Localizar los flujos asociados a Google Apps Script/Forms, si permanecen, y determinar si generan leads sujetos al dispatcher o atienden otro proceso. Examinar los campos `origenFormulario` y `rutaProcedencia` cuando existan; mantener su semántica. No asumir que una instancia compartida equivale a un único `form_id`.
-
-> Estas son prioridades de auditoría derivadas del contexto técnico conocido de los proyectos; su presencia efectiva y ruta exacta deben verificarse en cada repositorio.
-
-## 6. Dependencias y decisiones pendientes
-
-- Confirmación del dominio definitivo del dispatcher (el documento propone tentativamente `https://dispatcher.universidad-une.com`).
-- Disponibilidad de servicio, base de datos, registro de formularios y orígenes CORS autorizados en preview.
-- Confirmación de contrato y reglas para cada `form_id` por el responsable del dispatcher.
-- Confirmación del tratamiento de visitas e inscripciones que deban deshabilitarse.
-- Estrategia de rollback y comprobación separada de persistencia y entrega a Odoo.
-- Integración Saeko y envío de UTM: **fuera de esta fase**, conforme al documento rector.
-
-## 7. Instrucción reutilizable para iniciar cada iteración con un agente
-
-> Trabajaremos exclusivamente sobre el repositorio de **[SITIO]**. Usa `dispatcher-formularios-une.md` como especificación y `Plan_Ejecucion_Dispatcher_Formularios_UNE.md` como plan operativo. **Inicia solo con la Fase 1, sin editar archivos.** Inspecciona todo el código y localiza cada formulario o mecanismo que envíe información, incluyendo componentes compartidos, modales, distintas rutas, handlers, APIs internas y terceros. Sigue los flujos hasta su destino efectivo. Clasifica los formularios entre leads a migrar, deshabilitar, fuera de alcance o pendientes de aclarar. Genera `docs/dispatcher/01_inventario_formularios.md` con rutas reales, instancias, payloads efectivos, valores fijos, destinos, estados y errores. Propón `form_id` únicos sin darlos por aprobados. Incluye dominios, dependencias, dudas y riesgos. **Detente al finalizar el inventario y solicita su revisión; no migres todavía ningún envío.**
+La integración con el servicio y cualquier intervención posterior se regirán por un plan separado y una autorización explícita. No adelantarlas, aunque se encuentre disponible el servicio.
