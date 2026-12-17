@@ -5,7 +5,7 @@
 **Plan operativo:** `Plan_Ejecucion_Dispatcher_Formularios_UNE.md` (v0.5)  
 **Inventario conciliado:** `01_inventario_formularios.md`  
 **CSV de referencia:** `formularios_une_en_linea.csv`  
-**Estado:** adaptación local implementada; build y pruebas unitarias aprobados; validación E2E de navegador pendiente — pendiente de integración con el dispatcher
+**Estado:** adaptación local implementada; build correcto y 79 pruebas aprobadas; validación en navegador e integración real pendientes.
 
 > Documento de la adaptación local del cliente. No autoriza configurar servicios reales, desplegar ni modificar producción. Las pruebas usan datos ficticios y un `fetch` simulado; no acreditan CORS, persistencia, deduplicación ni entrega reales.
 
@@ -13,10 +13,10 @@
 
 - **IDs definitivos:** los **24 `form_id` del CSV** son la referencia definitiva, uno por ubicación.
 - **Procedencia independiente:** `form_home` se conserva como valor de `origenFormulario`; no sustituye al `form_id`.
-- **Inscripción:** se integra bajo el mismo contrato. Su deshabilitación temporal se gestiona desde el dispatcher (por ejemplo, HTTP `503`); el cliente muestra indisponibilidad sin envío alternativo.
+- **Inscripción:** tiene estado pausado en el registro y muestra un aviso estático en `/formulario-inscripcion`, sin campos, UUID ni WhatsApp de contingencia. La variante `contacto` y los 22 CTA siguen activos.
 - **Catálogo académico:** las inconsistencias de preselección se documentan sin modificar catálogo, opciones ni páginas.
 - **Campos y normalizaciones:** se conservan los ocho campos efectivos y las validaciones existentes. `compromiso` solo se valida en el navegador y no se envía, igual que antes.
-- **Resultados inciertos:** se reutiliza la misma clave de idempotencia y el contenido original del envío; no se genera en silencio una solicitud nueva con datos modificados.
+- **Contingencia del cliente:** ciclo máximo de 10 s, hasta 2 intentos separados por 2 s y reutilización exacta del mismo cuerpo y la misma clave. Solo `202` confirma. Un `503` genérico es transitorio; `form_disabled` y los errores de configuración ofrecen contacto manual sin reintento. Solo los rechazos corregibles permiten usar una clave nueva.
 - **Receptor exclusivo:** los formularios migrados no envían a `/api/forms/inscripcion` ni tienen fallback. Sin `PUBLIC_DISPATCHER_URL`, bloquean el envío.
 
 ## 2. Matriz de contratos (24 IDs)
@@ -25,7 +25,7 @@ Todas las rutas comparten el mismo endpoint y el mismo esquema de `fields`. La c
 
 | # | form_id | Ruta / página | Componente / variante | Origen | Programa preseleccionado / nota |
 |---:|---|---|---|---|---|
-| 1 | `une_en_linea_inscripcion` | `/formulario-inscripcion` | `Form.astro` (`variant="inscripcion"`) | `inscripcion` | Selector completo. `compromiso` local no enviado |
+| 1 | `une_en_linea_inscripcion` | `/formulario-inscripcion` | `Form.astro` (`variant="inscripcion"`) | `inscripcion` | Pausado; no renderiza el formulario |
 | 2 | `une_en_linea_contacto_solicitar_informacion` | `/contacto/solicitarinformacion` | `Form.astro` (`variant="contacto"`) | `contacto` | Selector completo. `compromiso` local no enviado |
 | 3 | `une_en_linea_cta_home` | `/` | `GeneralCTA.astro` | `form_home` | Sin preselección |
 | 4 | `une_en_linea_cta_admisiones` | `/acerca/admisiones` | `GeneralCTA.astro` | `form_home` | Sin preselección |
@@ -94,28 +94,55 @@ Se conserva `validarInscripcion` de `server/validacion.mjs`, que corre en el nav
 
 `compromiso` no forma parte de `fields`: es validación local de `Form.astro` y no se envía. No existe un campo `modalidad` separado. Las opciones y etiquetas se mantienen tal cual; los identificadores de preguntas de Google Forms y las reglas de entrega no pasan al cliente.
 
-## 4. Idempotencia y manejo de resultados
+## 4. Contingencia, idempotencia y manejo de resultados
+
+### 4.1 Ciclo de envío por submit
 
 - La clave UUID se genera **al crear el cliente por instancia de formulario**, fuera del `submit`.
-- El primer intento guarda una copia del contenido enviado.
-- **Envío concurrente:** se bloquea; una segunda llamada no genera petición.
-- **HTTP `202`:** única confirmación válida. Redirige a `/contacto/gracias` (Form) o `/contacto/gracias/?source=${formSource}` (CTA). No hay reintento posterior en la misma instancia.
-- **HTTP `400`:** rechazo definitivo de validación. Se muestran los campos, se descarta el envío pendiente y el siguiente intento corregido usa una clave nueva.
-- **Cualquier otro resultado (`200`, `404`, `429`, `500`, `502`, `503`, `504`, HTML no JSON, timeout, fallo de red o CORS):** no se confirma ni redirige. Se conserva la clave y el contenido original; el siguiente intento reenvía exactamente ese contenido con la misma clave, aunque el formulario se haya editado. El mensaje indica que se reutilizó el envío original.
-- **`503` (inscripción deshabilitada):** mensaje de indisponibilidad temporal, datos conservados, sin envío alternativo.
-- **URL o `form_id` ausente / ruta sin ID registrado:** envío bloqueado sin petición y sin fallback.
-- **Recarga:** nueva instancia de página, nueva clave.
-- **WhatsApp:** en el CTA queda como enlace de contacto manual (`wa.me/3380000801`) sin precargar datos del formulario. El botón «Intentar de nuevo» reintenta el envío al dispatcher.
+- Cada `submit` abre un ciclo con límite total de **10 s**, hasta **2 intentos** y **2 s de espera** entre intentos.
+- El timeout de cada intento se calcula como `(10000 - 2000) / 2 = 4000 ms` y se limita al tiempo restante del ciclo. No se inicia un segundo intento si quedan menos de **1000 ms** útiles.
+- Al iniciar el ciclo se toma una copia del contenido. Ambos intentos reenvían **exactamente el mismo cuerpo serializado** y la **misma clave**, aunque los campos del formulario cambien durante la espera.
+- `enCurso` permanece activo durante la petición, la espera y el segundo intento; un segundo submit en ese periodo devuelve `concurrente` sin petición.
+- Si la respuesta incluye `Retry-After` mayor que la espera disponible (2 s), el ciclo termina como `agotado` sin segundo intento.
+
+### 4.2 Clasificación de resultados
+
+| Resultado | Estado | Acción del cliente | ¿WhatsApp? |
+|---|---|---|---|
+| HTTP `202` | `confirmado` | Única confirmación; redirige a `/contacto/gracias` (Form) o `/contacto/gracias/?source=${formSource}` (CTA) | No |
+| HTTP `400` con `validation_error` o `invalid_fields`; HTTP `422` | `corregible` | Muestra campos/mensaje; limpia el pendiente y usa una clave nueva en el siguiente envío corregido | No |
+| HTTP `503` genérico, `408`, `425`, `429`, `500`, `502`, `504`, timeout o fallo de red | `transitorio` | Reintenta una vez a los 2 s, si el tiempo y `Retry-After` lo permiten, con el mismo cuerpo y clave | Solo si el ciclo termina en `agotado` |
+| HTTP `400` o `503` con `form_disabled` | `indisponible` | Informa la indisponibilidad temporal y conserva los datos; sin reintento | Sí |
+| Otros `400` (incluidos códigos de configuración, desconocidos o ausentes), `401`, `403`, `404`, `409`, otros `2xx` distintos de `202` u otro estado no clasificado | `definitivo` | No confirma ni reintenta; informa y conserva los datos y la clave | Sí |
+| Sin URL o `form_id` / ruta sin ID | `bloqueado` | No realiza ninguna petición | Sí |
+
+Notas:
+
+- Solo se hace un segundo intento cuando el primer resultado es transitorio; nunca hay un tercer intento.
+- Tras `agotado`, `definitivo` o `indisponible`, la instancia no vuelve a enviar. Recargar la página crea una instancia y una clave nuevas.
+- El código se lee de `code`, `error.code` o `error` si es texto. La lista de códigos de validación para `400` es explícita y queda por cotejar con el contrato del dispatcher real. Una respuesta `503` sin código reconocible (por ejemplo, HTML de un proxy) sigue siendo transitoria.
+- Solo `corregible` descarta el pendiente y genera una clave nueva dentro de la misma instancia.
+
+### 4.3 WhatsApp como último recurso
+
+- En inscripción y solicitud de información (`Form.astro`) se replica el aviso de `GeneralCTA.astro`: recuadro rojo al inicio del formulario, ícono de alerta, texto blanco y enlace subrayado **«Contactar por WhatsApp»**. El aviso indica que el chat se abrirá con un mensaje prellenado.
+- Se muestra en `agotado`, `definitivo`, `indisponible` (`form_disabled`) o `bloqueado` (configuración ausente). No aparece durante el reintento ni ante un rechazo corregible.
+- Los dos componentes usan `construirEnlaceWhatsApp` y el mismo número del CTA, **`3380000801`**, definido en `WHATSAPP_NUMERO` en `src/lib/dispatcher_formularios.mjs`. El enlace `https://wa.me/3380000801?text=...` se abre solo al pulsarlo; la persona decide si envía el borrador.
+- El trámite es **inscripción** en `/formulario-inscripcion/` e **información** en `/contacto/solicitarinformacion/` y los CTA. El borrador incluye el programa seleccionado, si está disponible. No incluye nombre, teléfono, correo ni otros datos personales capturados.
+
+Ejemplo para inscripción:
+
+> Hola, intenté enviar mi solicitud en el sitio de UNE en Línea y no pude confirmar la recepción. Trámite: inscripción. Programa de interés: Licenciatura en Derecho. ¿Me pueden apoyar?
 
 ## 5. Implementación
 
 | Archivo | Cambio |
 |---|---|
-| `src/lib/dispatcher_formularios.mjs` | Helper común: matriz ruta → `form_id`, normalización de ruta, envelope, cliente con URL configurable, timeout, bloqueo de concurrencia, idempotencia, manejo de resultados y mensajes comunes |
-| `src/components/inscripcion/Form.astro` | `formId` por variante (`inscripcion` / `contacto`), `data-form-id`, cliente con timeout de 35 s, éxito solo con `202`, reintento del envío original |
-| `src/components/sections/shared/GeneralCTA.astro` | `formId` por prop o ruta, `data-form-id`, cliente con timeout de 15 s, botón de reintento al dispatcher y enlace manual de WhatsApp |
+| `src/lib/dispatcher_formularios.mjs` | Helper común: matriz ruta → `form_id`, normalización de ruta, envelope, cliente con ciclo de 10 s / 2 intentos / espera de 2 s, timeouts calculados, bloqueo de concurrencia, clasificación de estados, helpers de WhatsApp y mensajes comunes |
+| `src/components/inscripcion/Form.astro` | `formId` por variante (`inscripcion` / `contacto`), `data-form-id`, éxito solo con `202` y aviso de WhatsApp con la presentación del CTA; `data-tramite` distingue el texto de cada variante |
+| `src/components/sections/shared/GeneralCTA.astro` | `formId` por prop o ruta, `data-form-id`, cliente dispatcher, sin botón de reintento ilimitado, mensajes por estado y WhatsApp prellenado en `agotado`/`definitivo` |
 | `.env.example` | Documenta `PUBLIC_DISPATCHER_URL` (sin valor real) |
-| `server/test/dispatcher.test.mjs` | Pruebas unitarias del helper con `fetch` simulado |
+| `server/test/dispatcher.test.mjs` | 29 pruebas unitarias del helper con `fetch`, reloj y espera simulados |
 | `docs/dispatcher/01_inventario_formularios.md` | Inventario conciliado con los 24 IDs aprobados y decisiones |
 
 `server/api.mjs`, SQLite, el worker, Apps Script y la encuesta de egresados no se modificaron. El flujo legado queda reservado para retiro controlado.
@@ -134,22 +161,22 @@ PUBLIC_DISPATCHER_URL=
 ```
 
 - Es una variable pública de **build** (sin credenciales). Se lee en el cliente como `import.meta.env.PUBLIC_DISPATCHER_URL`.
-- Sin valor, los formularios muestran un error recuperable y no realizan peticiones.
-- Para pruebas locales puede levantarse un receptor ficticio y exportar la variable antes de `npm run dev` o `npm run build`.
+- Sin valor, los formularios bloquean la petición y ofrecen contacto manual.
+- Para pruebas locales con un receptor ficticio, consulta la [guía de comprobación en navegador](02_validacion_local.md#comprobación-manual-en-localhost).
 - **Nota de despliegue (fuera de alcance):** `deploy.sh` excluye `.env*` del build temporal y solo exporta `SITE_NOINDEX`; en el plan de integración deberá inyectarse `PUBLIC_DISPATCHER_URL` por entorno. No se modificó `deploy.sh`.
 
 ## 8. Validación local
 
-Comandos ejecutados el 2026-12-16:
+Resultados de la validación local:
 
 | Comando | Resultado |
 |---|---|
-| `npm test` | **60 pruebas aprobadas, 0 fallidas** (incluye 10 nuevas de `dispatcher.test.mjs`) |
+| `npm test` | **79 pruebas aprobadas, 0 fallidas** (incluye 29 de `dispatcher.test.mjs`) |
 | `npm run build` | **Correcto**; 35 páginas generadas |
-| Revisión de HTML generado | **24 `data-form-id` únicos** (2 de `Form.astro` + 22 de `GeneralCTA.astro`) |
+| Revisión de HTML generado | **23 IDs activos** (contacto + 22 CTA); aviso estático en inscripción |
 | Revisión de `src/` y `dist/` | **Sin referencias** a `/api/forms/inscripcion` |
 
-Cobertura de las pruebas nuevas: matriz de 22 CTA, normalización de rutas, envelope, generación de clave fuera del submit, `202` como única confirmación, `200` no confirmado, reutilización de clave y contenido original, rechazo `400` con clave nueva, bloqueo sin URL o `form_id`, bloqueo de concurrencia, fallo de red/timeout y `503`.
+Las pruebas cubren la clasificación por HTTP y código del dispatcher, el `503` genérico con reintento, `form_disabled` sin reintento, el contacto ante errores de configuración, y la conservación del cuerpo y la clave entre intentos. También cubren el presupuesto del ciclo, `Retry-After`, concurrencia, `202` como única confirmación y el mensaje de WhatsApp sin datos personales.
 
 **Limitaciones:** el repositorio no tiene Playwright ni otro runner de navegador instalado; no se ejecutaron pruebas E2E en navegador, ni pruebas contra un dispatcher real, CORS real, PostgreSQL, cola o Apps Script/Forms. `astro check` no está configurado como script del proyecto. El detalle está en `02_validacion_local.md`.
 

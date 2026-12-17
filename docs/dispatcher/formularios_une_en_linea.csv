@@ -1,5 +1,5 @@
 ﻿form_id,tipo,proyecto,componente,pagina,destino_actual,estado,nota
-une_en_linea_inscripcion,inscripcion,"UNE EN LÍNEA",src/components/inscripcion/Form.astro,"src/pages/formulario-inscripcion.astro",/api/forms/inscripcion,Activo,variant=inscripcion
+une_en_linea_inscripcion,inscripcion,"UNE EN LÍNEA",src/components/inscripcion/Form.astro,"src/pages/formulario-inscripcion.astro",Sin envío,Deshabilitado temporalmente,variant=inscripcion
 une_en_linea_contacto_solicitar_informacion,lead,"UNE EN LÍNEA",src/components/inscripcion/Form.astro,src/pages/contacto/solicitarinformacion.astro,/api/forms/inscripcion,Activo,variant=contacto
 une_en_linea_cta_home,lead,"UNE EN LÍNEA",src/components/sections/shared/GeneralCTA.astro,src/pages/index.astro,/api/forms/inscripcion,Activo,formSource=form_home
 une_en_linea_cta_admisiones,lead,"UNE EN LÍNEA",src/components/sections/shared/GeneralCTA.astro,src/pages/acerca/admisiones.astro,/api/forms/inscripcion,Activo,formSource=form_home

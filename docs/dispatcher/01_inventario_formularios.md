@@ -117,7 +117,7 @@ No se detectaron enlaces a Google Forms ni envíos directos del navegador a Apps
 - **Producción:** `une-enlinea.com` (sitio estático; el flujo legado `/api/forms/inscripcion` se conserva reservado para retiro controlado).
 - **Preview:** `preview.une-enlinea.com` (CORS del dispatcher pendiente de configurar en el plan de integración).
 - **Destinos de servicios:** dispatcher por configurar (`PUBLIC_DISPATCHER_URL`), Google Apps Script/Forms del flujo legado reservado, y `PUBLIC_SPARK_API_URL` (encuestas).
-- **Entorno local:** proxy de Vite `/api/forms/inscripcion` → `http://127.0.0.1:${API_PORT || 4322}` (solo flujo legado; los formularios migrados ya no lo usan).
+- **Entorno local:** los formularios usan `PUBLIC_DISPATCHER_URL`; se retiró el proxy de Vite de captación anterior.
 - `PUBLIC_DISPATCHER_URL` está documentada en `.env.example` y se inyecta en el build del sitio. Sin valor, los formularios bloquean el envío sin fallback.
 
 ## 4. Componentes reutilizados e instancias
@@ -133,17 +133,17 @@ No se detectaron enlaces a Google Forms ni envíos directos del navegador a Apps
 
 - **Flujo legado (reservado, fuera del camino de nuevas solicitudes):** `POST /api/forms/inscripcion` (`server/api.mjs`) → SQLite (`SQLITE_DB_PATH`) → `server/worker.mjs` → Apps Script (`GOOGLE_FORMS_SCRIPT_URL`, `GOOGLE_FORMS_SHARED_SECRET`) → Google Forms/Sheets. Se conservan código, datos históricos, trabajos pendientes y servicios para el retiro controlado; no se borró ni detuvo nada.
 - `${PUBLIC_SPARK_API_URL}/surveys/public/egresados-2026/responses` — encuesta de egresados (fuera de alcance, sin cambios).
-- `wa.me/3380000801` y enlaces `mailto:` — enlaces de contacto manual, no envíos de formulario. El CTA conserva un enlace manual a WhatsApp sin precargar datos.
+- `wa.me/3380000801` y enlaces `mailto:` — enlaces de contacto manual, no envíos de formulario. Inscripción, solicitud de información y los CTA usan el mismo número `3380000801` para la contingencia del dispatcher. El aviso y el mensaje prellenado se detallan en [WhatsApp como último recurso](dispatcher_piloto.md#43-whatsapp-como-último-recurso).
 
 ## 6. Decisiones aprobadas y pendientes
 
 **Decisiones aprobadas:**
 
 1. **IDs definitivos:** los **24 `form_id` del CSV** son la referencia definitiva. `form_home` se conserva como `origenFormulario` (procedencia), separado del `form_id`.
-2. **Inscripción:** se integra bajo el mismo contrato; su deshabilitación temporal se gestiona desde el dispatcher (por ejemplo, HTTP `503`) y el cliente muestra indisponibilidad sin fallback ni envío alternativo.
+2. **Inscripción:** `une_en_linea_inscripcion` está pausado en el CSV, el navegador y el registro del dispatcher. El aviso estático no ofrece WhatsApp ni registra envíos. `une_en_linea_contacto_solicitar_informacion` sigue activo.
 3. **Catálogo académico:** las inconsistencias de preselección se documentan en la sección 1.3 y no se corrige el catálogo en esta migración.
 4. **Campos y normalizaciones:** se conservan los ocho campos y las validaciones existentes (`validarInscripcion`), incluido el reemplazo de «Otro» por su texto. `compromiso` sigue siendo validación local del navegador y no se envía, igual que antes.
-5. **Resultados inciertos:** se conserva la clave de idempotencia y el contenido original del envío; un reintento reenvía exactamente ese contenido. Solo un rechazo definitivo (`400`) permite corregir y usar una clave nueva.
+5. **Contingencia del cliente:** ciclo máximo de 10 s con hasta dos intentos separados por 2 s; el segundo intento reenvía exactamente el mismo cuerpo y la misma clave. Solo `202` confirma. Un `503` genérico permite reintentar; `form_disabled` no. Los rechazos corregibles permiten una clave nueva. Los casos `agotado`, `definitivo`, `indisponible` y `bloqueado` ofrecen contacto manual.
 
 **Pendientes para el plan de integración (fuera de esta adaptación local):**
 

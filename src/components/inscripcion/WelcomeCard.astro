@@ -4,8 +4,9 @@ import { Image } from "astro:assets";
 import Photo from "../../assets/imagenes/formularios/chica.png";
 interface Props {
   variant?: "inscripcion" | "contacto";
+  pausado?: boolean;
 }
-const { variant = "inscripcion" } = Astro.props;
+const { variant = "inscripcion", pausado = false } = Astro.props;
 const isContact = variant === "contacto";
 ---
 
@@ -104,7 +105,7 @@ const isContact = variant === "contacto";
               </p>
             </section>
           </div>
-        ) : (
+        ) : !pausado && (
           <p class="text-[clamp(16px,1.15vw,21px)] leading-[1.75] font-normal text-white max-[720px]:max-w-[500px]">
             A continuación, se te solicitarán algunos datos personales para
             completar tu solicitud de inscripción a UNE en línea. Una vez que

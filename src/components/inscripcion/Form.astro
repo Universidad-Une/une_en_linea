@@ -3,9 +3,11 @@ import { CAMPOS_INSCRIPCION } from "@server/validacion.mjs";
 import {
   FORM_ID_CONTACTO,
   FORM_ID_INSCRIPCION,
+  formularioPausado,
 } from "@/lib/dispatcher_formularios.mjs";
 import { ETIQUETAS_CAMPOS, etiquetaOpcion } from "./etiquetas.mjs";
 import WelcomeCard from "./WelcomeCard.astro";
+import TramiteNoDisponible from "./tramite_no_disponible.astro";
 import {
   LoaderCircle,
   ArrowRight,
@@ -15,6 +17,7 @@ import {
   Mail,
   UsersRound,
   ChevronDown,
+  CircleAlert,
 } from "@lucide/astro";
 interface Props {
   variant?: "inscripcion" | "contacto";
@@ -24,6 +27,7 @@ interface Props {
 const { variant = "inscripcion", origenFormulario = variant, formId } = Astro.props;
 const formIdResuelto =
   formId ?? (variant === "contacto" ? FORM_ID_CONTACTO : FORM_ID_INSCRIPCION);
+const pausado = variant === "inscripcion" && formularioPausado(FORM_ID_INSCRIPCION);
 // La aceptación del aviso se valida solo en la interfaz, sin pregunta de destino.
 const camposLocales = [
   ["compromiso", null, "MULTIPLE_CHOICE", true, "Como alumno de CENTRO UNIVERSITARIO UNE A.C., me comprometo a respetar y cumplir con el reglamento institucional; asimismo, autorizo a CENTRO UNIVERSITARIO UNE A.C. al uso interno y con fines de inscribirme como alumno para el uso de mis datos personales. Entiendo que el llenado de esta solicitud no garantiza mi inscripción y que será válida hasta que realice el pago de la primera parcialidad que corresponde al ciclo escolar. https://une-enlinea.com/", ["Sí"]],
@@ -53,13 +57,40 @@ const adicionales = camposFormulario.filter(([campo]) =>
 
 <section class="inscripcion-backdrop text-[#10163c]">
   <div class="inscripcion-layout">
-    <WelcomeCard variant={variant} />
-    <form
+    <WelcomeCard variant={variant} pausado={pausado} />
+    {pausado ?
+      <TramiteNoDisponible id={FORM_ID_INSCRIPCION} /> : <form
       id="formulario-inscripcion"
       data-origen-formulario={origenFormulario}
       data-form-id={formIdResuelto}
+      data-tramite={variant === "contacto" ? "información" : "inscripción"}
       class="inscripcion-form"
     >
+      <div
+        id="aviso-whatsapp"
+        class="mb-4 hidden rounded-lg bg-red-500/90 p-4 text-white"
+      >
+        <div class="flex items-start gap-3">
+          <CircleAlert class="mt-0.5 h-5 w-5 shrink-0 sm:h-6 sm:w-6" aria-hidden="true" />
+          <div class="min-w-0 flex-1">
+            <p
+              id="texto-aviso-whatsapp"
+              class="break-words text-sm font-medium sm:text-base"
+              tabindex="-1"
+            ></p>
+            <div class="mt-2">
+              <a
+                id="whatsapp-contingencia"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-sm underline hover:no-underline"
+              >
+                Contactar por WhatsApp
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
       <div class="form-heading">
         <span
           class="mb-[18px] block h-1 w-[38px] rounded bg-[#0067ff]"
@@ -285,11 +316,20 @@ const adicionales = camposFormulario.filter(([campo]) =>
         aria-live="polite"
         tabindex="-1"
       ></p>
-    </form>
+    </form>}
   </div>
 </section>
 
 <style>
+  @keyframes entrada-aviso-whatsapp {
+    from { opacity: 0; transform: translateY(-10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    #aviso-whatsapp:not(.hidden) {
+      animation: entrada-aviso-whatsapp 0.3s ease-out;
+    }
+  }
   .inscripcion-backdrop {
     width: 100%;
     background: white;
@@ -435,10 +475,13 @@ const adicionales = camposFormulario.filter(([campo]) =>
     validarInscripcion,
   } from "@server/validacion.mjs";
   import {
+    construirEnlaceWhatsApp,
     crearClienteDispatcher,
     mensajeErrorComun,
+    permiteContactoWhatsApp,
   } from "@/lib/dispatcher_formularios.mjs";
-  import { ETIQUETAS_CAMPOS } from "./etiquetas.mjs";
+  import { ETIQUETAS_CAMPOS, etiquetaOpcion } from "./etiquetas.mjs";
+  function iniciar() {
   const form = document.querySelector<HTMLFormElement>(
     "#formulario-inscripcion",
   )!;
@@ -447,11 +490,18 @@ const adicionales = camposFormulario.filter(([campo]) =>
   )!;
   const status = document.querySelector<HTMLParagraphElement>(
     "#estado-inscripcion",
+  );
+  if (!form) return;
+  const avisoWhatsApp = form.querySelector<HTMLDivElement>("#aviso-whatsapp")!;
+  const textoAvisoWhatsApp = avisoWhatsApp.querySelector<HTMLParagraphElement>(
+    "#texto-aviso-whatsapp",
+  )!;
+  const whatsappContingencia = avisoWhatsApp.querySelector<HTMLAnchorElement>(
+    "#whatsapp-contingencia",
   )!;
   const cliente = crearClienteDispatcher({
     url: import.meta.env.PUBLIC_DISPATCHER_URL ?? "",
     formId: form.dataset.formId ?? "",
-    timeoutMs: 35000,
   });
 
   const termsDialog =
@@ -583,21 +633,51 @@ const adicionales = camposFormulario.filter(([campo]) =>
     button.querySelector("[data-label]")!.textContent = label;
   }
 
+  function ocultarWhatsApp() {
+    avisoWhatsApp.classList.add("hidden");
+    whatsappContingencia.removeAttribute("href");
+  }
+  function mostrarWhatsApp(
+    resultado: { estado: string },
+    fields: Record<string, string | string[]> | null,
+  ) {
+    const programa = fields?.programaAcademico
+      ? etiquetaOpcion("programaAcademico", String(fields.programaAcademico))
+      : "";
+    whatsappContingencia.href = construirEnlaceWhatsApp({
+      tramite: form.dataset.tramite,
+      programa,
+    });
+    status.textContent = "";
+    textoAvisoWhatsApp.textContent = `${mensajeErrorComun(resultado)} Puedes contactarnos por WhatsApp; se abrirá con un mensaje prellenado.`;
+    avisoWhatsApp.classList.remove("hidden");
+    textoAvisoWhatsApp.focus();
+  }
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (submit.disabled || cliente.enCurso) return;
+    ocultarWhatsApp();
 
-    // Tras un resultado incierto se reenvía el contenido original con la misma clave.
-    const reutilizando = cliente.tieneEnvioPendiente;
-    const data = reutilizando ? null : datosValidos();
-    if (!reutilizando && !data) return;
+    const estadoPrevio = cliente.estado;
+    if (
+      estadoPrevio === "agotado" ||
+      estadoPrevio === "definitivo" ||
+      estadoPrevio === "indisponible"
+    ) {
+      const resultado = { estado: estadoPrevio };
+      mostrarWhatsApp(resultado, cliente.fieldsPendientes);
+      return;
+    }
 
-    mostrarCarga(submit, true, reutilizando ? "Reintentando…" : "Guardando…");
-    status.textContent = reutilizando
-      ? "Reintentando el envío original con la misma clave de idempotencia."
-      : "Estamos registrando tu solicitud.";
+    const data = datosValidos();
+    if (!data) return;
 
-    const resultado = await cliente.enviar(data ?? {});
+    mostrarCarga(submit, true, "Procesando…");
+    status.textContent =
+      "Estamos procesando tu solicitud. Esto puede tardar unos segundos.";
+
+    const resultado = await cliente.enviar(data);
 
     if (resultado.estado === "confirmado") {
       status.textContent = "Tu solicitud fue recibida. Redirigiendo…";
@@ -605,7 +685,7 @@ const adicionales = camposFormulario.filter(([campo]) =>
       return;
     }
 
-    if (resultado.estado === "rechazado") {
+    if (resultado.estado === "corregible") {
       const campos = resultado.fields ? Object.keys(resultado.fields) : [];
       status.textContent = campos.length
         ? "Revisa estos campos: " +
@@ -618,8 +698,10 @@ const adicionales = camposFormulario.filter(([campo]) =>
           "."
         : resultado.mensaje ||
           "No pudimos validar tus datos. Revísalos antes de volver a enviar.";
-    } else if (resultado.estado === "concurrente") {
-      status.textContent = "Ya hay un envío en curso. Espera a que termine.";
+    } else if (permiteContactoWhatsApp(resultado.estado)) {
+      mostrarCarga(submit, false, "Enviar formulario");
+      mostrarWhatsApp(resultado, cliente.fieldsPendientes ?? data);
+      return;
     } else {
       status.textContent = mensajeErrorComun(resultado);
     }
@@ -627,4 +709,6 @@ const adicionales = camposFormulario.filter(([campo]) =>
     mostrarCarga(submit, false, "Enviar formulario");
     status.focus();
   });
+  }
+  iniciar();
 </script>
