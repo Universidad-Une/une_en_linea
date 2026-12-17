@@ -97,6 +97,7 @@ preview usa el puerto 4322.
 2. Crear `/var/www/preview_une_en_linea/.env`:
    ```dotenv
    APP_ENV=preview
+   PUBLIC_DISPATCHER_URL=https://dispatcher.ejemplo.mx
    API_PORT=4323
    INSCRIPCION_TRUST_PROXY=true
    SQLITE_DB_PATH=/var/www/preview_data/inscripciones.sqlite

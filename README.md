@@ -37,7 +37,18 @@ npm run db:init           # crea data/inscripciones.sqlite
 
 Para el sitio solo: `npm run dev` (http://localhost:4321).
 
-Para probar el formulario de inscripción completo, en tres terminales:
+La encuesta de egresados se puede revisar en `/encuestas/`.
+La ruta se comparte por enlace directo y se excluye de la navegación y del sitemap.
+El prototipo recorre siete etapas con saltos según las respuestas y funciona sin API:
+el borrador solo permanece mientras está abierta la página. Las preguntas y los saltos
+se definen en `src/pages/encuestas/_cuestionario.ts`. Antes de publicarla con captura de
+datos, hay que confirmar el catálogo histórico y los enlaces oficiales de privacidad y egresados.
+
+Los formularios del sitio envían exclusivamente al dispatcher configurado en
+`PUBLIC_DISPATCHER_URL` (ver `.env.example` y `docs/dispatcher/dispatcher_piloto.md`).
+Sin esa variable, el envío se bloquea con un error recuperable y no usa el flujo anterior.
+
+El backend Node/SQLite/worker se conserva solo para el retiro controlado del flujo legado:
 
 ```bash
 npm run dev
@@ -45,9 +56,9 @@ npm run api               # 127.0.0.1:4322; Astro le reenvía /api/forms/inscrip
 npm run worker            # envía a la URL real de .env: usar un formulario de prueba
 ```
 
-Sin worker las solicitudes se guardan pero no llegan a Google.
+Sin worker las solicitudes del flujo legado se guardan pero no llegan a Google.
 `npm run worker -- --once` procesa como máximo un trabajo y sale.
-`npm run preview` sirve el build sin el proxy, así que ahí el formulario no funciona.
+`npm run preview` sirve el build sin el proxy, así que ahí el flujo legado no funciona.
 
 ## Comandos
 
@@ -64,6 +75,7 @@ Sin worker las solicitudes se guardan pero no llegan a Google.
 ## Documentación
 
 - [Backend (`server/`)](server/README.md): archivos y reglas al modificarlo.
+- [Dispatcher de formularios (piloto)](docs/dispatcher/dispatcher_piloto.md): contrato, IDs y adaptación local.
 - [Inscripción](docs/inscripcion.md): cómo funciona el flujo, estados y qué hacer cuando falla.
 - [Despliegue](docs/despliegue.md): VPS, PM2, nginx, actualizar y revertir.
 - [Receptor de Apps Script](server/apps-script/README.md): configurarlo en Google.

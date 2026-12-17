@@ -4,6 +4,7 @@ import { ChevronDown } from "@lucide/astro";
 import { Image } from "astro:assets";
 import Instalaciones from "@/assets/imagenes/Sillas.webp";
 import { CAMPOS_INSCRIPCION } from "@server/validacion.mjs";
+import { resolverFormIdCta } from "@/lib/dispatcher_formularios.mjs";
 import { etiquetaOpcion } from "@/components/inscripcion/etiquetas.mjs";
 export interface Props {
   title?: string;
@@ -13,6 +14,8 @@ export interface Props {
   backgroundImage?: boolean;
   /** Programa preseleccionado; si se omite, se deduce de la URL de la página. */
   programa?: string;
+  /** form_id del dispatcher; si se omite, se deduce de la ruta registrada. */
+  formId?: string;
 }
 
 const {
@@ -22,7 +25,9 @@ const {
   formSource = "form_home",
   backgroundImage = false,
   programa,
+  formId,
 } = Astro.props;
+const formIdResuelto = formId ?? resolverFormIdCta(Astro.url.pathname);
 
 const opcionesDe = (campo: string) =>
   (CAMPOS_INSCRIPCION.find(([nombre]) => nombre === campo)?.[5] ?? []) as string[];
@@ -99,12 +104,17 @@ const claseSelect = `${claseCampo} appearance-none cursor-pointer [&>option]:tex
                 class="text-sm sm:text-base font-medium break-words"
               >
               </p>
-              <button
-                id="retry-btn"
-                class="mt-2 text-sm underline hover:no-underline hidden"
-              >
-                Intentar de nuevo
-              </button>
+              <div class="mt-2">
+                <a
+                  id="whatsapp-link"
+                  href="#"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="text-sm underline hover:no-underline hidden"
+                >
+                  Contactar por WhatsApp
+                </a>
+              </div>
             </div>
           </div>
         </div>
@@ -112,6 +122,7 @@ const claseSelect = `${claseCampo} appearance-none cursor-pointer [&>option]:tex
         <form
           id="contact-form"
           data-form-source={formSource}
+          data-form-id={formIdResuelto}
           class="space-y-4 sm:space-y-6 flex flex-col"
         >
           <input
@@ -270,10 +281,12 @@ const claseSelect = `${claseCampo} appearance-none cursor-pointer [&>option]:tex
 
 <script>
   import { validarInscripcion } from "@server/validacion.mjs";
-  import { etiquetaOpcion } from "@/components/inscripcion/etiquetas.mjs";
-
-  const WHATSAPP_NUMBER = "3380000801";
-  const TIMEOUT_MS = 15000;
+  import {
+    construirEnlaceWhatsApp,
+    crearClienteDispatcher,
+    mensajeErrorComun,
+    permiteContactoWhatsApp,
+  } from "@/lib/dispatcher_formularios.mjs";
 
   type MessageType = "error" | "success" | "warning" | "info";
   type Datos = Record<string, string | string[]>;
@@ -298,7 +311,9 @@ const claseSelect = `${claseCampo} appearance-none cursor-pointer [&>option]:tex
     const messageContent = document.getElementById("message-content");
     const messageText = document.getElementById("message-text");
     const messageIcon = document.getElementById("message-icon");
-    const retryBtn = document.getElementById("retry-btn");
+    const whatsappLink = document.getElementById(
+      "whatsapp-link"
+    ) as HTMLAnchorElement | null;
 
     if (!form || !submitBtn) return;
 
@@ -307,8 +322,10 @@ const claseSelect = `${claseCampo} appearance-none cursor-pointer [&>option]:tex
     const primerMedio = form.querySelector<HTMLInputElement>(
       '[name="mediosSeleccionados"]'
     )!;
-
-    let lastData: Datos | null = null;
+    const cliente = crearClienteDispatcher({
+      url: import.meta.env.PUBLIC_DISPATCHER_URL ?? "",
+      formId: form.dataset.formId ?? "",
+    });
 
     // Mismo formato que valida la API (server/validacion.mjs).
     const recolectar = (): Datos => {
@@ -350,15 +367,9 @@ const claseSelect = `${claseCampo} appearance-none cursor-pointer [&>option]:tex
     const showMessage = (
       message: string,
       type: MessageType = "info",
-      showRetry: boolean = false
+      showWhatsApp: boolean = false
     ) => {
-      if (
-        !messageContainer ||
-        !messageContent ||
-        !messageText ||
-        !messageIcon ||
-        !retryBtn
-      )
+      if (!messageContainer || !messageContent || !messageText || !messageIcon)
         return;
 
       // Set message text
@@ -395,12 +406,8 @@ const claseSelect = `${claseCampo} appearance-none cursor-pointer [&>option]:tex
       messageContent.className = `rounded-lg p-4 flex items-start gap-3 animate-fade-in ${bgColor} ${textColor}`;
       messageIcon.innerHTML = iconSvg;
 
-      // Show/hide retry button
-      if (showRetry) {
-        retryBtn.classList.remove("hidden");
-      } else {
-        retryBtn.classList.add("hidden");
-      }
+      // WhatsApp solo como último recurso, con mensaje prellenado sin datos personales.
+      whatsappLink?.classList.toggle("hidden", !showWhatsApp);
 
       // Show message container
       messageContainer.classList.remove("hidden");
@@ -433,32 +440,35 @@ const claseSelect = `${claseCampo} appearance-none cursor-pointer [&>option]:tex
       }
     };
 
-    // WhatsApp fallback
-    const sendToWhatsApp = (data: Datos) => {
-      const nombre = String(data.nombres || "");
-      const programa = data.programaAcademico
-        ? etiquetaOpcion("programaAcademico", String(data.programaAcademico))
-        : "Informes";
-      const msg = `Hola, intenté registrarme en la web pero hubo un problema. %0A*Nombre:* ${encodeURIComponent(nombre)}%0A*Interés:* ${encodeURIComponent(programa)}`;
-
-      showMessage(
-        "Redirigiendo a WhatsApp para completar tu registro...",
-        "info"
-      );
-
-      setTimeout(() => {
-        window.location.href = `https://wa.me/${WHATSAPP_NUMBER}?text=${msg}`;
-      }, 1500);
-    };
-
     const camposConError = (errores: Record<string, string>) =>
       Object.keys(errores)
         .map((campo) => etiquetas[campo] || campo)
         .join(", ");
 
+    const whatsappHref = (data: Datos) =>
+      construirEnlaceWhatsApp({
+        tramite: "información",
+        programa: data.programaAcademico ? String(data.programaAcademico) : "",
+      });
+
+    const avisoWhatsApp = (resultado: { estado: string }) =>
+      `${mensajeErrorComun(resultado)} Puedes contactarnos por WhatsApp; se abrirá con un mensaje prellenado.`;
+
     // Submit form
     const submitForm = async (data: Datos) => {
       hideMessage();
+
+      const estadoPrevio = cliente.estado;
+      if (
+        estadoPrevio === "agotado" ||
+        estadoPrevio === "definitivo" ||
+        estadoPrevio === "indisponible"
+      ) {
+        const resultado = { estado: estadoPrevio };
+        if (whatsappLink) whatsappLink.href = whatsappHref(cliente.fieldsPendientes ?? data);
+        showMessage(avisoWhatsApp(resultado), "error", true);
+        return;
+      }
 
       const { errors } = validarInscripcion(data);
       if (Object.keys(errors).length) {
@@ -467,86 +477,55 @@ const claseSelect = `${claseCampo} appearance-none cursor-pointer [&>option]:tex
       }
 
       setLoading(true);
+      const resultado = await cliente.enviar(data);
+      setLoading(false);
 
-      try {
-        const response = await fetch("/api/forms/inscripcion", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify(data),
-          signal: AbortSignal.timeout(TIMEOUT_MS),
-        });
-        const result = await response.json().catch(() => ({}));
-
-        if (response.ok && result.success === true) {
-          // 202: la solicitud quedó guardada; el envío a Google ocurre después.
-          showMessage("¡Registro exitoso! Redirigiendo...", "success");
-          setTimeout(() => {
-            const source = form.dataset.formSource || "form_home";
-            window.location.href = `/contacto/gracias/?source=${source}`;
-          }, 1500);
-        } else if (response.status === 400 && result.fields) {
-          showMessage(`Revisa estos campos: ${camposConError(result.fields)}.`, "error");
-        } else if (response.status === 429) {
-          showMessage(
-            result.message || "Has realizado demasiadas solicitudes. Espera un momento.",
-            "warning"
-          );
-        } else {
-          console.error("Server error:", response.status);
-          showMessage(
-            "El servidor está experimentando problemas. ¿Deseas contactarnos por WhatsApp?",
-            "error",
-            true
-          );
-        }
-      } catch (err: any) {
-        console.error("Error en envío:", err);
-
-        if (err.name === "TimeoutError" || err.name === "AbortError") {
-          // Timeout error
-          showMessage(
-            "La conexión está tardando más de lo esperado. ¿Deseas contactarnos por WhatsApp?",
-            "warning",
-            true
-          );
-        } else if (!navigator.onLine) {
-          // Network offline
-          showMessage(
-            "No hay conexión a internet. Por favor, verifica tu conexión e intenta de nuevo.",
-            "error",
-            true
-          );
-        } else {
-          // Other errors
-          showMessage(
-            "Ocurrió un error al enviar el formulario. ¿Deseas contactarnos por WhatsApp?",
-            "error",
-            true
-          );
-        }
-      } finally {
-        setLoading(false);
+      if (resultado.estado === "confirmado") {
+        // 202: el dispatcher confirmó la recepción; la entrega ocurre después.
+        showMessage("¡Registro exitoso! Redirigiendo...", "success");
+        setTimeout(() => {
+          const source = form.dataset.formSource || "form_home";
+          window.location.href = `/contacto/gracias/?source=${source}`;
+        }, 1500);
+        return;
       }
+
+      if (resultado.estado === "corregible") {
+        const campos = resultado.fields ? camposConError(resultado.fields) : "";
+        showMessage(
+          campos
+            ? `Revisa estos campos: ${campos}.`
+            : resultado.mensaje ||
+              "No pudimos validar tus datos. Revísalos antes de volver a enviar.",
+          "error"
+        );
+        return;
+      }
+
+      if (permiteContactoWhatsApp(resultado.estado)) {
+        if (whatsappLink) whatsappLink.href = whatsappHref(cliente.fieldsPendientes ?? data);
+        showMessage(avisoWhatsApp(resultado), "error", true);
+        return;
+      }
+
+      showMessage(
+        mensajeErrorComun(resultado),
+        resultado.status === 429 ? "warning" : "error"
+      );
     };
 
     // Form submit handler
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (cliente.enCurso) return;
       validarMedios();
       if (!form.reportValidity()) return;
-      lastData = recolectar();
-      await submitForm(lastData);
-    });
-
-    // Retry button handler - sends to WhatsApp
-    retryBtn?.addEventListener("click", () => {
-      if (lastData) {
-        sendToWhatsApp(lastData);
-      }
+      await submitForm(recolectar());
     });
 
     // Monitor online/offline status
     window.addEventListener("online", () => {
+      if (whatsappLink && !whatsappLink.classList.contains("hidden")) return;
       if (messageContainer && !messageContainer.classList.contains("hidden")) {
         showMessage(
           "Conexión restaurada. Puedes intentar enviar el formulario nuevamente.",
@@ -557,6 +536,7 @@ const claseSelect = `${claseCampo} appearance-none cursor-pointer [&>option]:tex
     });
 
     window.addEventListener("offline", () => {
+      if (whatsappLink && !whatsappLink.classList.contains("hidden")) return;
       showMessage("Se perdió la conexión a internet.", "error");
     });
   });

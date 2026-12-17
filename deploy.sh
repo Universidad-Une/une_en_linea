@@ -83,6 +83,22 @@ if [ "$OLD_HASH" == "$NEW_HASH" ]; then
     fi
 fi
 
+# El build temporal no copia .env: exportar las URLs públicas requeridas.
+PUBLIC_SPARK_API_URL="${PUBLIC_SPARK_API_URL:-$(leer_env PUBLIC_SPARK_API_URL)}"
+if [ "$APP_ENV" = "preview" ] && [ -f src/pages/encuestas/index.astro ] &&
+    [[ ! "$PUBLIC_SPARK_API_URL" =~ ^https://[^/[:space:]]+(/[^[:space:]]*)?$ ]]; then
+    echo -e "${RED}ERROR: configura PUBLIC_SPARK_API_URL con la URL HTTPS de Spark en .env o en la terminal.${NC}"
+    exit 1
+fi
+export PUBLIC_SPARK_API_URL
+
+PUBLIC_DISPATCHER_URL="${PUBLIC_DISPATCHER_URL:-$(leer_env PUBLIC_DISPATCHER_URL)}"
+if [[ ! "$PUBLIC_DISPATCHER_URL" =~ ^https://[^/@[:space:]?#]+/?$ ]]; then
+    echo -e "${RED}ERROR: configura PUBLIC_DISPATCHER_URL con la URL base HTTPS del dispatcher en .env o en la terminal.${NC}"
+    exit 1
+fi
+export PUBLIC_DISPATCHER_URL
+
 # Crear directorio de releases (también guarda los marcadores del último deploy exitoso)
 mkdir -p releases
 DEPS_MARK="releases/.deps_lock_sha"
